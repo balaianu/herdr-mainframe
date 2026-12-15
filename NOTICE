@@ -1,0 +1,32 @@
+Herdr Mainframe
+Copyright 2026 Andy (balaianu)
+
+Herdr Mainframe is a derivative work of Herdr Power Tools
+(https://github.com/stefanoginella/herdr-powertools, commit 4121537),
+which is licensed under the Apache License, Version 2.0.
+See the NOTICE file of Herdr Power Tools for its own derivation chain
+from Herdr (https://herdr.dev), reproduced here in part:
+
+- the mods forked as mainframe-spaces-sidebar, mainframe-mark-agents-unread,
+  mainframe-file-explorer, mainframe-hide-names, mainframe-tabs-names,
+  mainframe-side-names, mainframe-toast-names, mainframe-pane-menu and the
+  mainframe layout descend from Herdr's shipped mods and main layout
+  (version 0.1.21), through Power Tools' own modifications
+- mainframe-machine-stats, mainframe-git-panel, mainframe-git-diff,
+  mainframe-project-search, mainframe-quick-actions, mainframe-agent-usage
+  and mainframe-settings descend from Power Tools' original mods
+  (machine-stats, git-panel, git-diff, project-search, quick-actions,
+  agent-usage, powertools-settings), themselves not clones
+
+Quick Actions in upstream Power Tools derives from dougcunha/herdr-mods
+(MIT); back-and-forward derives from PostHog/herdr (MIT). Each carries its
+license in the upstream mod folder.
+
+The file-explorer icon set is Material Icon Theme
+(https://github.com/material-extensions/vscode-material-icon-theme,
+version 5.40.0), MIT licensed; its license ships in
+packages/mainframe/mods/mainframe-file-explorer/icons/LICENSE.
+
+The fonts bundled in packages/mainframe/mods/mainframe-pane/fonts/ are
+Iosevka (SIL Open Font License 1.1) and IBM Plex Mono (SIL Open Font
+License 1.1).

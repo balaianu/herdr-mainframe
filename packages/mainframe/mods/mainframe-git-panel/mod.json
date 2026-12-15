@@ -1,0 +1,42 @@
+{
+  "place": "none",
+  "title": "Git Panel",
+  "palette": [
+    {
+      "title": "Git: Switch Branch",
+      "command": "mainframe-git-panel.branches",
+      "group": "Git",
+      "words": "checkout refs find"
+    },
+    {
+      "title": "Git: Fetch",
+      "command": "mainframe-git-panel.fetch",
+      "group": "Git",
+      "words": "remote"
+    },
+    {
+      "title": "Git: Pull",
+      "command": "mainframe-git-panel.pull",
+      "group": "Git",
+      "words": "remote fast-forward"
+    },
+    {
+      "title": "Git: Push",
+      "command": "mainframe-git-panel.push",
+      "group": "Git",
+      "words": "remote"
+    },
+    {
+      "title": "Git: Refresh",
+      "command": "mainframe-git-panel.refresh",
+      "group": "Git",
+      "words": "reload"
+    },
+    {
+      "title": "Git: Write Commit Message",
+      "command": "mainframe-git-panel.write",
+      "group": "Git",
+      "words": "generate ai commit message"
+    }
+  ]
+}

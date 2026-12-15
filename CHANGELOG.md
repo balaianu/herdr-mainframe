@@ -1,0 +1,13 @@
+# Changelog
+
+## v0.1.0
+
+Initial release.
+
+- 19 `mainframe-*` mods — 15 forked from Herdr Power Tools (baseline commit `4121537`), 4 original
+- `mainframe` layout and theme: phosphor-on-black mainframe aesthetic, Iosevka Term SS08 + IBM Plex Mono fonts (OFL, bundled)
+- Curated keybindings, merged non-destructively at install
+- `docs/post-install.py` — wires file-editor's integration constants, installs the theme (GitHub-first with clone fallback)
+- `docs/check-shared.py` — shared-file invariant guard
+- 55 upstream-derived test suites, adapted and passing
+- RECIPE.md behavioral spec, PORTING.md provenance ledger

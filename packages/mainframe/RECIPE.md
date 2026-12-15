@@ -1,0 +1,69 @@
+# Mainframe
+
+A complete mainframe-style workspace: deep green-black surfaces, warm-gray phosphor text, amber accents, square HUD corners, machine sensors in the sidebar, and a full tool set — files, search, git, quick actions, usage tracking — drawn as one coherent system. Built for a fleet: every machine gets its own NODE section with live vitals.
+
+![Mainframe](preview.png)
+
+## What you see
+
+The window in Iosevka Term SS08 (terminals) and IBM Plex Mono (chrome), on `#0a0c0b` — black with a green bias, not pure black.
+
+**Sidebar, top to bottom.** The Agent Usage widget first: the week figure as `CLAUDE WEEK` with a remaining-time estimate and a `HEADING FOR` projection. Then `SPACES // NN` — the count in amber. Each machine is a `NODE` row: label in small caps dim type, the machine name uppercased and semibold, then a live stats row — CPU%, GPU%, RAM%, disk% with tiny bar meters — and a power figure. Machines you're connected to draw in phosphor green; a dropped machine keeps its rows, dimmed, with a pulsing amber-bordered `SIGNAL LOST` badge. Under each machine its spaces, marked with amber squares. Below the machines, `AGENTS // NN` with pinned agents first, each agent row carrying its status color: amber for working, clay red for blocked, dim for idle.
+
+**Tab bar.** Numbered tabs (`01 LORE`) with amber active underline; small editor/files/search/git quick icons at the right.
+
+**The panel.** Files (icon-rich explorer), Search, or Changes (git graph) beside the terminals, one at a time.
+
+**Status strip, bottom right** — `MF-2049` with the clock, input/working/done/idle agent counts as small colored numerals.
+
+Everything corners at `rounded(2)` — square HUD joints, no candy rounding anywhere. Accents are amber (`#ff8a2a` cursor, `#4a3312` selection); body text is warm gray-green `#c5ccc7`, never saturated green.
+
+## How it behaves
+
+Every agent status (working, blocked, done, idle) keeps the powertools semantics; only the drawing changed. The machine-stats collector reads every machine every 10 seconds while Herdr is the active window (Mainframe Settings → Features → Stats refresh stretches it to 30 or 60; the Machine stats switch stops collection entirely and removes the rows — the supported way to run sensor-free sometimes). A machine whose read fails keeps its last figures dimmed and is re-asked less often. Power is CPU+GPU watts when the host can read RAPL (see Watch out), GPU-only otherwise.
+
+Quick Actions (`alt-q`) opens the picker for saved project commands — a fresh install has none; they are the person's own, stored in `data/quick-actions.json`. Action output tabs queue at the END of the tab strip rather than inserting near the front (a mainframe behavioral patch).
+
+Files' "Find in Folder…" goes to the Search panel; the editor's diff and search integration targets the mainframe mods; clicking a file path in a terminal opens it in the editor (the `editor-links` handler at the layout root).
+
+Hide Names mode (`cmd-shift-h`) redraws names as made-up ones across tabs, sidebar, ticker, status bar, toasts, pane headers and the tab menu, for screenshots and sharing. Terminal, document and side-panel (Files, Search, Git) contents stay real.
+
+Mainframe Settings opens from menus in Files, Search, Spaces and Quick Actions, or the palette: feature switches (Agent Usage, Machine stats, container discovery, Spotify on macOS), stats refresh, external apps, quick-action editor integration, usage models and prices, tab bar labels.
+
+## Built from
+
+One layout (`layouts/mainframe.json`) and 19 mods under `mods/`, all `mainframe-*`:
+
+- `mainframe-spaces-sidebar`, `mainframe-side-names` — the sidebar and its top/foot chrome
+- `mainframe-machine-stats` — the collector (0 px headless block in the sidebar column)
+- `mainframe-agent-usage` — widget + dialog + settings canonical copies
+- `mainframe-mark-agents-unread` — the agents list with unread flags
+- `mainframe-tabs-names`, `mainframe-pane-menu`, `mainframe-hide-names`, `mainframe-toast-names` — tab bar, terminal menu, status line, notifications
+- `mainframe-file-explorer`, `mainframe-project-search`, `mainframe-git-panel`, `mainframe-git-diff` — the panel trio + diff pane
+- `mainframe-quick-actions` — picker and runner
+- `mainframe-settings` — the settings dialog (usage panels synced FROM `mainframe-agent-usage`; edit there, never in the settings mod)
+- `mainframe-menu`, `mainframe-pane`, `mainframe-status`, `mainframe-strip` — mainframe originals: tab context menu, pane header, quota header, status strip
+
+Fonts ship inside `mainframe-pane/fonts/` (Iosevka + IBM Plex Mono, OFL — Herdr loads mod `fonts/` dirs at start). The theme ships as `themes/mainframe.json` beside the layout — copy it into the home's `themes/` (pkg.py does not ship themes; `docs/post-install.py` does it).
+
+Layout root: `terminal_menu: mainframe-pane-menu`, `toast: mainframe-toast-names`, `link_handlers: [editor-links]`, theme `mainframe`, fonts and padding set at root. The editor flow depends on three upstream leaf mods — `file-editor`, `editor-links`, `go-to-file` — plus `back-and-forward` in the status row; they install from Power Tools unedited. `file-editor` carries exactly four constant-line wirings into the family (`docs/post-install.py` applies them; PORTING.md lists them).
+
+Shared state channels are namespaced `mainframe-<mod>.*` with deliberate exceptions, all inherited from upstream so integration keeps working — never rename these: keys shared with herdr itself or the leaf mods (`layout`, `workspace.panels`, `sidebar.width`, `file-editor.shown`, `keybinds.showMac`) and keys shared with upstream Power Tools (`powertools.features` — the feature switches, `names.hidden`, `names.boot`, `space.folders`, `space.colors`, `agents.sort`, `agents.unread`, `kanban.panelDialog`, `herdr-mods.disabled`). Data paths are namespaced where upstream used the mod name (`data/mainframe-git-diff`); the exceptions are `data/quick-actions.json` (the person's own action library, kept at the upstream path) and the remote collection cache `.cache/herdr-agent-usage` on fleet hosts.
+
+## Watch out
+
+- `stats-row.js` exists in BOTH `mainframe-machine-stats` and `mainframe-spaces-sidebar` and must change in both — `docs/check-shared.py` verifies this and every other shared copy; run it after any edit
+- The usage settings panels are edited ONLY in `mainframe-agent-usage` and copied to `mainframe-settings` — editing the settings copy directly is silently overwritten
+- Power on Linux reads RAPL `/sys/class/powercap/intel-rapl:0/energy_uj`, root-only by default — without the udev rule in README the figure is GPU-only watts
+- Key contexts use `mod == mainframe-X` expressions — renaming anything again must catch those, not just quoted strings
+- `spotify-mini` is referenced by the layout but macOS-only — its absence is tolerated, not an error
+- The quick-actions tab-position patch is deliberate; porting upstream quick-actions changes must not lose it
+
+## Done when
+
+- `herdr-app check` passes for all 19 mods
+- `python3 docs/check-shared.py` reports all shared copies identical
+- The layout switches to mainframe with no `*.error` files in the home
+- The sidebar shows NODE rows with live stats for the local machine within 10 seconds
+- Mainframe Settings → Features shows Machine stats with a working toggle, not "Not installed"
+- `alt-q` opens the quick actions picker, `cmd-shift-f` toggles project search
