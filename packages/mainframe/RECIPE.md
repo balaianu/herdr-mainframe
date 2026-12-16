@@ -16,7 +16,7 @@ The window in Iosevka Term SS08 (terminals) and IBM Plex Mono (chrome), on `#0a0
 
 **Activity ticker.** In the top strip, `BURN`, a 30-bar graph (a minute each) and the last 5 minutes' tokens a minute, all kinds counted, cache reads included; this computer's Claude Code and Devin only. A click opens Agent Usage.
 
-**Small touches.** When the last working agent has stayed quiet for five seconds, a green line crosses the top strip and it reads `ALL QUIET`. A token rate well past the session's best flashes the graph white, `NEW PEAK`. From midnight to six the `MF·2049` stamp reads `NIGHT SHIFT`. A click on the barcode reads this computer once and types a line into the strip: CPU, GPU, RAM, disk, temperature, power and uptime, with a word about the hour (lunch, dinner, sleep). It works with Machine stats off, and needs `sh` (not Windows outside WSL).
+**Small touches.** When the last working agent has stayed quiet for five seconds, a green line crosses the top strip and it reads `ALL QUIET`. A token rate well past the session's best flashes the graph white, `NEW PEAK`. From midnight to six the `MF·2049` stamp reads `NIGHT SHIFT`. A click on the barcode reads this computer once and types a line into the strip: CPU, GPU, RAM, disk, temperature, power and uptime, with a word about the hour (lunch, dinner, sleep). It works with Machine stats off, on Linux, macOS and Windows.
 
 A new pane's header is scanned in once (switch: Pane power-on). Every change of agent state is a short morph: three columns move from the old shape to the new one.
 

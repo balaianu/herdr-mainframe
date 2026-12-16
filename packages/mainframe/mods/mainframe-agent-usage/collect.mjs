@@ -1115,8 +1115,13 @@ const DEVIN_STATUS_BYTES = 4 << 20;
 const DEVIN_OVERLAP = 5000;
 
 function devinPaths(home, useEnv) {
-  const root = (name, ...fallback) => path.join((useEnv && process.env[name]) || path.join(home, ...fallback), 'devin', 'cli');
-  return { db: path.join(root('XDG_DATA_HOME', '.local', 'share'), 'sessions.db'), cache: root('XDG_CACHE_HOME', '.cache') };
+  const env = useEnv ? process.env : {};
+  // Windows keeps the same files under AppData; macOS follows Linux.
+  const [data, cache] = process.platform === 'win32'
+    ? [env.APPDATA || path.join(home, 'AppData', 'Roaming'), env.LOCALAPPDATA || path.join(home, 'AppData', 'Local')]
+    : [env.XDG_DATA_HOME || path.join(home, '.local', 'share'), env.XDG_CACHE_HOME || path.join(home, '.cache')];
+  const sessions = env.DEVIN_SESSIONS_DIR || path.join(data, 'devin', 'cli');
+  return { db: path.join(sessions, 'sessions.db'), cache: path.join(cache, 'devin', 'cli') };
 }
 
 // One protobuf message's fields: a varint as a BigInt, a length-delimited one as its bytes.

@@ -22,7 +22,7 @@ test("counts each reply once, at its own time, and prints numbers alone", { skip
   fs.writeFileSync(path.join(dir, "a.jsonl"), [line("one", 2, 1), line("one", 2, 5), line("old", 45, 1), '{"usage"'].join("\n"));
 
   const { DatabaseSync } = await import("node:sqlite");
-  const data = path.join(home, ".local/share/devin/cli");
+  const data = path.join(home, process.platform === "win32" ? "AppData/Roaming" : ".local/share", "devin/cli");
   fs.mkdirSync(data, { recursive: true });
   const db = new DatabaseSync(path.join(data, "sessions.db"));
   db.exec("CREATE TABLE message_nodes (row_id INTEGER PRIMARY KEY, chat_message TEXT, created_at INTEGER)");
@@ -33,7 +33,7 @@ test("counts each reply once, at its own time, and prints numbers alone", { skip
   reply("rewritten", 90);
   db.close();
 
-  const out = execFileSync(process.execPath, [SCRIPT], { encoding: "utf8", env: { ...process.env, HOME: home, XDG_DATA_HOME: "" } });
+  const out = execFileSync(process.execPath, [SCRIPT], { encoding: "utf8", env: { ...process.env, HOME: home, USERPROFILE: home, APPDATA: "", XDG_DATA_HOME: "", DEVIN_SESSIONS_DIR: "" } });
   const { buckets } = JSON.parse(out);
   assert.deepEqual(buckets.map((n, i) => [i, n]).filter(([, n]) => n), [[19, 1001], [27, 115]]);
   assert.ok(!out.includes("PRIVATE"));

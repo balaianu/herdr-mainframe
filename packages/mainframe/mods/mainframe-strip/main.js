@@ -3,10 +3,11 @@
 
 import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { agents, appHome, checking, exec, focused, machines, panes, run, shared, spaces, theme, window } from "herdr";
+import { agents, appHome, checking, exec, focused, machines, panes, run, settings, shared, spaces, theme, window } from "herdr";
 // names: made-up names while shared `names.hidden` is on.
 import * as alias from "./alias.js";
 import { SH, parseSh } from "./parse.js";
+import { detect, read } from "./collect.js";
 
 const HUD = "IBM Plex Mono";
 const DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
@@ -189,9 +190,15 @@ export default class Strip extends View {
     cx.spawn(async (cx) => {
       let stats = null;
       try {
-        const r = await exec("sh", ["-c", quick(SH), "sh"], { timeout: 15_000 });
-        if (r.stdout.includes("os=")) stats = parseSh(r.stdout);
-      } catch {} // No sh here: the line says there is no reading.
+        // Windows outside WSL has no sh to ask: the sidebar's own reader goes to typeperf there.
+        if (window()?.platform === "windows" && !settings()?.wsl) {
+          this.windows ??= await detect(null);
+          stats = await read(null, this.windows);
+        } else {
+          const r = await exec("sh", ["-c", quick(SH), "sh"], { timeout: 15_000 });
+          if (r.stdout.includes("os=")) stats = parseSh(r.stdout);
+        }
+      } catch {} // The line says there is no reading.
       if (asked !== this.asked) return;
       this.line = localLine(stats, new Date().getHours());
       this.dump = 0;

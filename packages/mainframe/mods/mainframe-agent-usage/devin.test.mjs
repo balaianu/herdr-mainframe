@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { limitBlock, widgetRows } from './limits.js';
 
+const [DATA, CACHE] = process.platform === 'win32' ? ['AppData/Roaming', 'AppData/Local'] : ['.local/share', '.cache'];
 const SCRIPT = fileURLToPath(new URL('./collect.mjs', import.meta.url));
 const NOW = Date.parse('2026-11-24T10:30:00Z');
 const H = 3_600_000, DAY = 24 * H;
@@ -32,7 +33,7 @@ function run(home, now = NOW, extra = [], env = {}) {
 
 async function openDb(home) {
   const { DatabaseSync } = await import('node:sqlite');
-  const dir = path.join(home, '.local/share/devin/cli');
+  const dir = path.join(home, DATA, 'devin/cli');
   fs.mkdirSync(dir, { recursive: true });
   const db = new DatabaseSync(path.join(dir, 'sessions.db'));
   db.exec(`CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, working_directory TEXT NOT NULL, title TEXT);
@@ -63,7 +64,7 @@ function varint(n) {
 const int = (field, n) => Buffer.concat([varint(field << 3), varint(n)]);
 const bytes = (field, b) => Buffer.concat([varint(field << 3 | 2), varint(b.length), Buffer.from(b)]);
 function status(home, name, at, plan, extra = {}) {
-  const dir = path.join(home, '.cache/devin/cli');
+  const dir = path.join(home, CACHE, 'devin/cli');
   fs.mkdirSync(dir, { recursive: true });
   const payload = Buffer.concat([bytes(1, 'owner@example.com'), bytes(13, Buffer.concat(plan))]).toString('base64');
   fs.writeFileSync(path.join(dir, `user_status.${name}.bin`), JSON.stringify({ version: 1, fetched_at_secs: at / 1000, payload, ...extra }));
@@ -214,12 +215,12 @@ test('the online check runs only when asked, never through the daemon, and needs
   const home = homeOf(t), log = path.join(home, 'called'), fake = path.join(home, 'fake-devin.mjs');
   fs.writeFileSync(fake, `import fs from 'node:fs';
 fs.writeFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)));
-if (process.env.FRESH) fs.copyFileSync(process.env.FRESH, ${JSON.stringify(path.join(home, '.cache/devin/cli/user_status.aa.bin'))});
+if (process.env.FRESH) fs.copyFileSync(process.env.FRESH, ${JSON.stringify(path.join(home, CACHE, 'devin/cli/user_status.aa.bin'))});
 console.log('[]');`);
   const plan = [int(14, 60), int(15, 75), int(17, dayEnd), int(18, weekEnd)];
   status(home, 'aa', NOW, plan);
   const fresh = path.join(home, 'fresh');
-  fs.renameSync(path.join(home, '.cache/devin/cli/user_status.aa.bin'), fresh);
+  fs.renameSync(path.join(home, CACHE, 'devin/cli/user_status.aa.bin'), fresh);
   status(home, 'aa', at, plan);
   const env = { HERDR_USAGE_DEVIN: JSON.stringify([process.execPath, fake]) };
   run(home, NOW, ['--limits'], env);

@@ -40,7 +40,8 @@ collision, and upstream improvements are ported forward deliberately (see
 ## Install
 
 Requires Herdr app **0.1.21+** (the mods are built against its API) and
-[herdr-pkg](https://github.com/manastalukdar/herdr-pkg) (`pkg.py` below).
+[herdr-pkg](https://github.com/manastalukdar/herdr-pkg) (`pkg.py` below). Node.js 22.13+ must be on the app's `PATH` for usage tracking and the
+activity ticker.
 On macOS, optionally also install `stefanoginella/herdr-powertools/packages/spotify-mini`
 for the status-row player; the layout tolerates its absence elsewhere.
 

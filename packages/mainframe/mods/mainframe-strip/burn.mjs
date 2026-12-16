@@ -54,7 +54,11 @@ function claude(dir) {
 }
 
 async function devin() {
-  const file = path.join(process.env.XDG_DATA_HOME || path.join(home, ".local", "share"), "devin", "cli", "sessions.db");
+  // The same places collect.mjs looks (devinPaths).
+  const data = process.platform === "win32"
+    ? process.env.APPDATA || path.join(home, "AppData", "Roaming")
+    : process.env.XDG_DATA_HOME || path.join(home, ".local", "share");
+  const file = path.join(process.env.DEVIN_SESSIONS_DIR || path.join(data, "devin", "cli"), "sessions.db");
   if (!fs.existsSync(file)) return;
   try {
     process.removeAllListeners("warning");

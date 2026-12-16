@@ -75,8 +75,23 @@ test("the readout's parting word follows the hour", () => {
 
 test("the click's read shortens the sample and scales the power to match", () => {
   const { quick } = functionsFrom(new URL("./main.js", import.meta.url), { View: class {} }, ["quick"]);
-  const script = readFileSync(new URL("./parse.js", import.meta.url), "utf8");
+  const script = readFileSync(new URL("./parse.js", import.meta.url), "utf8").replace(/\r\n/g, "\n");
   const out = quick(script);
   assert.ok(out.includes("sleep 0.2\n") && !out.includes("sleep 1\n"));
   assert.ok(out.includes("($2-$1)/2e5") && !out.includes("($2-$1)/1e6"));
+});
+
+test("Windows outside WSL is read without sh", async () => {
+  const mod = strip({
+    window: () => ({ platform: "windows" }), settings: () => ({ wsl: false }),
+    exec: () => assert.fail("no sh on Windows"),
+    detect: async () => ({ os: "windows" }),
+    read: async () => ({ cpu: 7, gpu: null, ram: 40, disk: 50, temp: null, watts: null, more: { uptime: 3600 } }),
+  });
+  const { cx, settle } = events();
+  cx.timer.every = () => ({ cancel() {} });
+  cx.timer.after = () => ({ cancel() {} });
+  mod.startDump(cx);
+  await settle();
+  assert.match(mod.line, /^LOCAL \/\/ CPU 7% · RAM 40% · DISK 50% · UP 1h00m/);
 });
