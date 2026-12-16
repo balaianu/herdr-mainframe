@@ -3,6 +3,7 @@ import { h_flex, v_flex, InputState, TextareaState } from "gpui-base";
 import { layoutOptions, appHome, checking, closeOverlay, pickFolder, props, readTextFile, settings, shared, setShared, theme, window, writeTextFile } from "herdr";
 import * as apps from "./apps.js";
 import { segmented } from "./settings-ui.js";
+import { GLYPHS, glyphsOn } from "./agent-glyph.js";
 import UsageSettings from "./settings.js";
 import { button, caption, card, heading, icon, input, row, toggle } from "./ui.js";
 
@@ -274,11 +275,16 @@ export default class PowerToolsSettings extends View {
       stats.push(row(t, "Stats refresh", "How often to read stats while Herdr is active.",
         segmented(t, "stats-refresh", intervals, seconds, value => this.setFeature("stats_interval", value))));
     }
+    // Mainframe's own extras: on unless switched off, each under its own shared key.
+    const extra = (key, on, title, detail) => row(t, title, detail, toggle(t, key, title, on, () => setShared(key, !on)));
     return v_flex().w_full().gap(22)
       .child(v_flex().w_full().child(heading(t, "Sidebar")).child(card(t, [
         feature("agent_usage", "Agent Usage", "Show the widget and check usage limits."),
         ...stats,
         feature("container_discovery", "Docker and DDEV in Spaces", "Find and control containers. Agent Usage has its own devcontainer setting."),
+      ])))
+      .child(v_flex().w_full().child(heading(t, "Mainframe")).child(card(t, [
+        extra(GLYPHS, glyphsOn(), "Agent glyphs", "An animated shape for each agent state, in the agents list, pane headers and spaces. Off, the square lamps."),
       ])))
       .child(v_flex().w_full().child(heading(t, "Status bar")).child(card(t, [
         feature("spotify_mini", "Spotify Mini", "Show playback controls and enable the player and its shortcuts."),

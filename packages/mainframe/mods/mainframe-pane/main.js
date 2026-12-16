@@ -8,6 +8,7 @@ import { h_flex } from "gpui-base";
 import { agents, terminals, layoutOptions, panes, props, run, theme, home, layout, shared, spaces, exec, window, checking } from "herdr";
 // names: a made-up folder, branch and name while shared `names.hidden` is on.
 import * as alias from "./alias.js";
+import { agentGlyph, glyphsOn } from "./agent-glyph.js";
 
 const hidden = () => shared("names.hidden") === true;
 // A remote terminal's address starts with its machine's name.
@@ -240,7 +241,8 @@ export default class Pane extends View {
       .border_1().border_color(s ? color + "66" : t.border).when(Boolean(s), el => el.bg(color + "14"))
       .when(this.flash, el => el.bg(t.done).border_color(t.done).text_color(t.accent_foreground))
       .font_family(HUD).font_medium().text_size(11).text_color(color)
-      .child(s && s[2] ? dot.loop("opacity", { from: 0.25, to: 1, period: 1100 }) : dot)
+      .child(glyphsOn() ? agentGlyph(t, st ?? "idle", { ink: this.flash ? t.accent_foreground : undefined })
+        : s && s[2] ? dot.loop("opacity", { from: 0.25, to: 1, period: 1100 }) : dot)
       .when(!dotOnly, el => el.child(label))
       .map(engrave);
   }

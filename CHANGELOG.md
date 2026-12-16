@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Agent glyphs: a shape for each agent state in the agents list, pane headers and spaces (Mainframe Settings → Features)
 - Agent Usage tracks Devin CLI: daily and weekly quota, requests, tokens, projects and sessions
 
 ## v0.1.0

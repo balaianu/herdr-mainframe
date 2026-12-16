@@ -21,6 +21,7 @@ import Menu from "./menu.js";
 import { KEY as UNREAD, marks, toggle } from "./unread.js";
 import * as pins from "./pins.js";
 import * as alias from "./alias.js";
+import { agentGlyph, glyphsOn, FRESH_MS } from "./agent-glyph.js";
 
 const MOD = "mainframe-mark-agents-unread";
 // How long a marked agent must be missing, its machine's layout readable, before its mark goes.
@@ -369,7 +370,19 @@ export default class Agents extends View {
 
   // Sheet-side's mark. compact: a ! for blocked where a header already says "Needs you".
   // Every other state sits in a 14 px slot: a spinner, an idle ring, a done dot.
+  // A finish's glyph blinks until the list is drawn again, so ask for that draw.
+  settleFlash(list, now, cx) {
+    if (this.flashing || !glyphsOn() || !list.some((a) => a.status === "done" && a.since != null && now - a.since < FRESH_MS)) return;
+    this.flashing = cx.timer.after(FRESH_MS, (cx) => { this.flashing = null; cx.notify(); });
+  }
+
   status(t, a, compact = false) {
+    if (glyphsOn()) {
+      // A marked idle agent already reads as done: its `unread` tells them apart.
+      const state = a.unread ? "unread" : a.status;
+      const fresh = state === "done" && a.since != null && Date.now() - a.since < FRESH_MS;
+      return h_flex().w(14).flex_none().items_center().justify_center().child(agentGlyph(t, state, { fresh }));
+    }
     // Mainframe: square lamps, the same language as the pane header.
     if (a.status === "blocked") return h_flex().h(18).px(compact ? 4 : 6).flex_none().items_center().justify_center().rounded(2)
       .bg(t.blocked + "26").border_1().border_color(t.blocked + "88").text_color(t.blocked).text_size(10).font_family("IBM Plex Mono").font_semibold().child(compact ? "!" : "INPUT");
@@ -399,6 +412,7 @@ export default class Agents extends View {
     // A marked idle agent reads as done from here on: its dot, its section, its place.
     let list = raw.map((a) => (a.status === "idle" && unread[a.address] ? { ...a, status: "done", unread: true } : a));
     this.listed = new Map(list.map((a) => [a.address, a.status]));
+    if (!checking()) this.settleFlash(list, now, cx);
     const all = terminals();
     this.migratePins(all);
     const shown = focused()?.agent;

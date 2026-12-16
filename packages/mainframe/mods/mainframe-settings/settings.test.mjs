@@ -181,11 +181,18 @@ test("Features switches share choices across layouts and keep the interval throu
     layoutOptions: () => ({}), div: () => el, v_flex: () => el, card() {}, caption() {}, heading() {}, row() {},
     toggle: (_t, id, label, on, click) => controls.set(id, { on, click }),
     segmented: (_t, id, choices, value, click) => controls.set(id, { choices, value, click }),
+    GLYPHS: "mainframe-glyphs.enabled", glyphsOn: () => state["mainframe-glyphs.enabled"] !== false,
   });
   const keys = ["machine_stats", "spotify_mini", "agent_usage", "container_discovery"];
   mod.available = Object.fromEntries(keys.map(k => [k, true]));
   mod.platform = "macos";
   mod.features({});
+  // Mainframe's extras start on and keep their own keys, apart from the feature switches.
+  for (const key of ["mainframe-glyphs.enabled"]) {
+    assert.ok(controls.get(key).on);
+    controls.get(key).click();
+    assert.equal(state[key], false);
+  }
   const refresh = controls.get("stats-refresh");
   assert.deepEqual(Array.from(refresh.choices, c => c[0]), ["10", "30", "60"]);
   assert.equal(refresh.value, "10");

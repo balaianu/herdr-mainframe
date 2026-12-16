@@ -34,6 +34,7 @@ import * as model from "./model.js";
 import * as opening from "./open.js";
 import * as external from "./external-apps.js";
 import * as stacks from "./stacks.js";
+import { agentGlyph, glyphsOn } from "./agent-glyph.js";
 import Menu, { naming, openMenu } from "./menu.js";
 import Naming from "./naming.js";
 import * as names from "./names.js";
@@ -1234,7 +1235,7 @@ export default class Spaces extends View {
           .when(!tree && letters, el => el.child(div().relative().size(18).flex_none()
             .child(this.letterMark(label, fill))
             .when(sessions > 0, el => el.child(this.sessionBadge(sessions, urgent, on, t)))))
-          .when(!tree && !letters, el => el.child(this.dotMark(emoji, fill, sessions > 0 ? this.sessionBadge(sessions, urgent, on, t, "dot") : null)))
+          .when(!tree && !letters, el => el.child(this.dotMark(emoji, fill, sessions > 0 ? this.sessionBadge(sessions, urgent, on, t, "dot") : glyphsOn() ? div().w(30).flex_none() : null)))
           .when(Boolean(tree) && sessions > 0, el => el.child(this.sessionBadge(sessions, urgent, on, t, "inline")))
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.ansi7).child(text))
           .child(g ? this.gitTail(g, tree, w.name, t, w.id) : div().flex_1())
@@ -1255,7 +1256,7 @@ export default class Spaces extends View {
     // Mainframe: the count sits beside the marker as a readout, not on top of it.
     return h_flex().relative().min_w(15).h(18).gap(4).flex_none().items_center()
       .child(h_flex().w(15).justify_center().child(emoji ? div().text_size(13).child(emoji) : div().size(11).rounded(1).bg(fill)))
-      .child(badge ?? div().w(16).flex_none());
+      .child(badge ?? div().w(glyphsOn() ? 30 : 16).flex_none());
   }
 
   // How many agent sessions a space has. `at`: undefined on the letter's corner, "dot" beside the
@@ -1263,6 +1264,14 @@ export default class Spaces extends View {
   // urgent agent's; idle is quiet. Top right, where a count goes. Its ring is cut out of the row's
   // own color, so where it overlaps the mark it reads as set on it.
   sessionBadge(n, status, selected, t, at) {
+    if (at === "dot" && glyphsOn()) {
+      const hot = status === "blocked" || status === "done" || status === "working";
+      // One width whatever it holds, so the names stay in one column.
+      return h_flex().w(30).flex_none().gap(3).items_center()
+        .child(div().w(15).flex_none().font_family("IBM Plex Mono").text_size(10).font_semibold()
+          .text_color(hot ? tone(t, status) : t.dim).child(n > 1 ? `×${n}` : ""))
+        .child(hot ? agentGlyph(t, status) : div().w(12).flex_none());
+    }
     if (at === "dot") {
       if (n < 2) return div().w(16).flex_none();
       const hot = status === "blocked" || status === "done" || status === "working";

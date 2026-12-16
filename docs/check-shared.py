@@ -14,7 +14,7 @@ MODS = os.path.join(os.path.dirname(__file__), "..", "packages", "mainframe", "m
 # adapted to the mainframe family. A file is checked only across the mods that HAVE it.
 SHARED = [
     "alias.js", "sh.js", "shortcut.js", "fieldkeys.js", "remote.js",
-    "external-apps.js", "app-config.js", "git-guard.js", "stats-row.js",
+    "external-apps.js", "agent-glyph.js", "app-config.js", "git-guard.js", "stats-row.js",
     "usage-agents.js", "usage-mode.js", "model-rules.js", "usage-icon.js",
     "subscriptions.js", "settings.js", "settings-ui.js", "settings-collection.js",
     "settings-models.js", "settings-subscriptions.js",
