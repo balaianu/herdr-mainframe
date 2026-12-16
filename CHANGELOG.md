@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Small touches: all-quiet sweep, new-peak flash, night-shift stamp and a local machine readout behind the barcode
 - Agent glyphs: a shape for each agent state in the agents list, pane headers and spaces (Mainframe Settings → Features)
 - Activity ticker: Claude Code and Devin tokens over the last 30 minutes in the top strip; click for Agent Usage
 - Agent Usage tracks Devin CLI: daily and weekly quota, requests, tokens, projects and sessions

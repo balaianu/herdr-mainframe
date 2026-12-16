@@ -6,10 +6,18 @@ import { h_flex } from "gpui-base";
 import { agents, appHome, checking, exec, focused, machines, panes, run, shared, spaces, theme, window } from "herdr";
 // names: made-up names while shared `names.hidden` is on.
 import * as alias from "./alias.js";
+import { SH, parseSh } from "./parse.js";
 
 const HUD = "IBM Plex Mono";
 const DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 const TRACE_MS = 3200;
+// Agents pause between turns, so quiet has to last before it is announced.
+const QUIET_MS = 5000;
+const DUMP_KEY = "mainframe-egg.dump";
+const DUMP_MS = 7000;
+// A record is a rate this far past the session's best, and worth the word.
+const PEAK_MARGIN = 1.1;
+const PEAK_FLOOR = 1e6;
 export const BURN = "mainframe-ticker.burn";
 const BURN_MS = 60_000;
 const burnOn = () => shared(BURN) !== false;
@@ -36,6 +44,23 @@ function mix(a, b, k) {
   return "#" + [0, 1, 2].map((i) => Math.round(p(a, i) + (p(b, i) - p(a, i)) * k).toString(16).padStart(2, "0")).join("");
 }
 
+// A figure the computer can't report is left out.
+export function localLine(s) {
+  if (!s) return "LOCAL // NO READING";
+  const gb = (n) => (n / 2 ** 30).toFixed(1);
+  const has = (v, text) => (v == null ? null : text(v));
+  const up = s.more.uptime;
+  return "LOCAL // " + [
+    has(s.cpu, (v) => `CPU ${Math.round(v)}%`),
+    has(s.gpu, (v) => `GPU ${Math.round(v)}%`),
+    s.more.ramUsed != null && s.more.ramTotal != null ? `RAM ${gb(s.more.ramUsed)}/${gb(s.more.ramTotal)}G` : has(s.ram, (v) => `RAM ${Math.round(v)}%`),
+    has(s.disk, (v) => `DISK ${Math.round(v)}%`),
+    has(s.temp, (v) => `${Math.round(v)}°C`),
+    has(s.watts, (v) => `${Math.round(v)}W`),
+    has(up, (v) => (v >= 86400 ? `UP ${Math.floor(v / 86400)}d${Math.floor((v % 86400) / 3600)}h` : `UP ${Math.floor(v / 3600)}h${String(Math.floor((v % 3600) / 60)).padStart(2, "0")}m`)),
+  ].filter(Boolean).join(" · ");
+}
+
 export default class Strip extends View {
   init(_props, cx) {
     // Boot: the ticker types its status line once per start, then settles.
@@ -49,6 +74,9 @@ export default class Strip extends View {
     this.trace = null;
     this.burn = null;
     this.wasBurning = false;
+    this.peak = null;
+    // A click from before this strip loaded is not asked again.
+    this.dumpSeen = shared(DUMP_KEY);
     if (!checking()) cx.timer.every(BURN_MS, (cx) => this.readBurn(cx));
   }
 
@@ -61,6 +89,7 @@ export default class Strip extends View {
         const r = await exec("node", [`${appHome()}/mods/mainframe-strip/burn.mjs`], { timeout: 15_000 });
         const doc = r.code === 0 ? JSON.parse(r.stdout) : null;
         this.burn = Array.isArray(doc?.buckets) ? doc.buckets : null;
+        this.overdrive(cx);
       } catch { this.burn = null; }
       this.reading = false;
       cx.notify();
@@ -81,15 +110,22 @@ export default class Strip extends View {
       .on_click(() => run("mod.open", { name: "mainframe-agent-usage" }))
       .child(label(t, "BURN"))
       .child(h_flex().h(12).items_end().gap(1).children(this.burn.map((n) => div().w(2)
-        .h(n > 0 ? Math.max(2, Math.round(n / most * 12)) : 1).bg(n > 0 ? t.accent : t.border))))
+        .h(n > 0 ? Math.max(2, Math.round(n / most * 12)) : 1).bg(n > 0 ? (this.record ? "#ffffff" : t.accent) : t.border))))
       .child(div().flex_none().text_color(t.foreground).child(`${tokens(burnRate(this.burn))}/min`))
+      .when(Boolean(this.record) && (this.width ?? Infinity) >= 900, (el) => el.child(div().flex_none().text_color(t.accent).font_semibold()
+        .loop("opacity", { from: 0.4, to: 1, period: 500 }).child("NEW PEAK")))
       .child(sep(t));
   }
 
   // Status changes become one short line in the ticker, newest wins.
   watch(list, cx) {
     const now = new Map(list.map((a) => [a.address, a.status]));
+    const busy = (status) => status === "working" || status === "blocked";
+    if (this.quiet && [...now.values()].some(busy)) { this.quiet.cancel(); this.quiet = null; }
     if (this.prev && !checking()) {
+      if (!this.quiet && [...this.prev.values()].includes("working") && ![...now.values()].some(busy)) {
+        this.quiet = cx.timer.after(QUIET_MS, (cx) => { this.quiet = null; this.allClear(cx); });
+      }
       for (const a of list) {
         const was = this.prev.get(a.address);
         if (was === undefined || was === a.status) continue;
@@ -103,13 +139,67 @@ export default class Strip extends View {
     this.prev = now;
   }
 
+  // One green pass along the hairline, and a word in the ticker.
+  allClear(cx) {
+    const at = Date.now();
+    this.trace = { word: "ALL QUIET", status: "done", at };
+    cx.timer.after(TRACE_MS, (cx) => { if (this.trace?.at === at) { this.trace = null; cx.notify(); } });
+    this.sweep = 0;
+    const task = cx.timer.every(16, (cx) => {
+      this.sweep = Math.min(1, (this.sweep ?? 0) + 0.025);
+      if (this.sweep >= 1) { task.cancel(); cx.timer.after(900, (cx) => { this.sweep = null; cx.notify(); }); }
+      cx.notify();
+    });
+    cx.notify();
+  }
+
+  // The first reading sets the bar from its own half hour; only a later, higher rate beats it.
+  overdrive(cx) {
+    if (!this.burn) return;
+    const rate = burnRate(this.burn);
+    if (this.peak === null) {
+      this.peak = Math.max(rate, ...this.burn.map((_, i) => (i < 4 ? 0 : burnRate(this.burn.slice(0, i + 1)))));
+      return;
+    }
+    if (rate >= PEAK_FLOOR && rate > this.peak * PEAK_MARGIN) {
+      this.record = true;
+      cx.timer.after(4000, (cx) => { this.record = false; cx.notify(); });
+    }
+    this.peak = Math.max(this.peak, rate);
+  }
+
+  // Reads this computer once, then types what it said.
+  startDump(cx) {
+    this.dumpTask?.cancel();
+    this.dumpEnd?.cancel();
+    const asked = (this.asked = (this.asked ?? 0) + 1);
+    cx.spawn(async (cx) => {
+      let stats = null;
+      try {
+        const r = await exec("sh", ["-c", SH, "sh"], { timeout: 15_000 });
+        if (r.stdout.includes("os=")) stats = parseSh(r.stdout);
+      } catch {} // No sh here: the line says there is no reading.
+      if (asked !== this.asked) return;
+      this.line = localLine(stats);
+      this.dump = 0;
+      this.dumpTask = cx.timer.every(28, (cx) => {
+        this.dump += 3;
+        if (this.dump >= this.line.length) this.dumpTask.cancel();
+        cx.notify();
+      });
+      this.dumpEnd = cx.timer.after(DUMP_MS, (cx) => { this.dump = null; cx.notify(); });
+      cx.notify();
+    });
+  }
+
   hairline(t, list) {
     const working = list.filter((a) => a.status === "working").length;
     // Load as light: the line warms from border toward orange with the share of agents at work.
     const k = list.length ? Math.min(1, working / Math.max(3, list.length * 0.5)) : 0;
     return div().absolute().left_0().right_0().bottom_0().h(1).bg(t.border)
       .when(working > 0, (el) => el.child(div().absolute().inset_0().bg(mix(t.border, t.accent, 0.35 + 0.65 * k))
-        .loop("opacity", { from: 0.25, to: 1, period: 4000 })));
+        .loop("opacity", { from: 0.25, to: 1, period: 4000 })))
+      .when(this.sweep != null, (el) => el.child(div().absolute().left_0().bottom_0().h(1).w(Math.round((this.width ?? 800) * this.sweep)).bg(t.done)));
   }
 
   bootLine(t, list) {
@@ -118,8 +208,12 @@ export default class Strip extends View {
     const live = nodes.filter((m) => m.layout === "ready").length;
     const all = Math.max(1, nodes.length);
     const text = `MF·2049 // BOOT · NODES ${live}/${all} LINKED · AGENTS ${String(list.length).padStart(2, "0")} ONLINE · SYSTEM READY`;
-    return h_flex().flex_1().items_center().text_color(t.ansi2)
-      .child(div().flex_none().child(text.slice(0, this.boot)))
+    return this.typed(t, text, this.boot);
+  }
+
+  typed(t, text, chars) {
+    return h_flex().flex_1().min_w(0).overflow_hidden().items_center().text_color(t.ansi2)
+      .child(div().flex_none().child(text.slice(0, chars)))
       .child(div().flex_none().w(7).h(11).ml(2).bg(t.accent));
   }
 
@@ -138,9 +232,13 @@ export default class Strip extends View {
     const burn = this.burnGraph(t, cx);
     const root = h_flex().id("mf-ticker").relative().size_full().pl(2).pr(12).gap(8).items_center()
       .bg(t.chrome).font_family(HUD).text_size(11)
+      .on_size_change((size) => { this.width = Math.round(size.width); })
       .child(div().flex_none().w(3).h(10).bg(t.accent))
       .child(this.hairline(t, list));
     if (this.boot !== null) return root.child(this.bootLine(t, list));
+    const ask = shared(DUMP_KEY);
+    if (ask !== this.dumpSeen) { this.dumpSeen = ask; if (!checking()) this.startDump(cx); }
+    if (this.dump != null) return root.child(this.typed(t, this.line, this.dump));
     const tr = this.trace;
     const spaceName = hidden() ? alias.project(space?.name) : space?.name;
     const branch = hidden() ? alias.branch(space?.branch) : space?.branch;
@@ -156,8 +254,9 @@ export default class Strip extends View {
       .child(h_flex().flex_1().min_w(0).justify_center()
         .when(Boolean(tr), (el) => el.child(div().truncate().font_semibold()
           .text_color(tr.status === "blocked" ? t.blocked : tr.status === "done" ? t.done : t.working)
-          .loop("opacity", { from: 0.55, to: 1, period: 700 }).child(`› ${String(nameOf(tr.agent)).toUpperCase()} ${tr.word}`))))
-      .when(Boolean(burn), (el) => el.child(burn))
+          .loop("opacity", { from: 0.55, to: 1, period: 700 }).child(tr.agent ? `› ${String(nameOf(tr.agent)).toUpperCase()} ${tr.word}` : `› ${tr.word}`))))
+      // In a narrow window a passing word needs the graph's room.
+      .when(Boolean(burn) && !(tr && (this.width ?? Infinity) < 900), (el) => el.child(burn))
       // The status bar already counts agents; the ticker reports the space's branch and the tab's panes.
       .when(Boolean(branch), (el) => el.child(label(t, "BR"))
         .child(div().flex_none().max_w(220).truncate().text_color(t.ansi11).child(`⎇ ${branch}`))

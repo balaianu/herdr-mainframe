@@ -1,7 +1,7 @@
 // node --test strip.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { events, view } from "../../../../docs/tests/mod-view.mjs";
+import { events, functionsFrom, view } from "../../../../docs/tests/mod-view.mjs";
 
 test("a read refused while the window is hidden is asked for again on the next draw", async () => {
   let visible = false, reads = 0;
@@ -18,4 +18,51 @@ test("a read refused while the window is hidden is asked for again on the next d
   strip.burnGraph({}, cx);
   await settle();
   assert.equal(reads, 1);
+});
+
+// Timers run only when the test says so.
+function clockwork() {
+  const due = [];
+  const timer = (ms, fn) => { const job = { ms, fn, live: true }; due.push(job); return { cancel: () => { job.live = false; } }; };
+  const cx = { notify() {}, timer: { after: timer, every: timer } };
+  return { cx, fire: (ms) => due.filter((j) => j.ms === ms && j.live).forEach((j) => { j.live = false; j.fn(cx); }) };
+}
+const strip = (extra = {}) => view(new URL("./main.js", import.meta.url), { shared: () => undefined, checking: () => false, ...extra });
+const agent = (status) => [{ address: "t1", status }];
+
+test("all clear is announced only once working agents have stayed quiet", () => {
+  const mod = strip(), { cx, fire } = clockwork();
+  mod.watch(agent("idle"), cx);
+  fire(5000);
+  assert.notEqual(mod.trace?.word, "ALL QUIET", "nothing was working");
+  for (const status of ["working", "idle", "working"]) mod.watch(agent(status), cx);
+  fire(5000);
+  assert.notEqual(mod.trace?.word, "ALL QUIET", "a pause between turns");
+  mod.watch(agent("blocked"), cx);
+  mod.watch(agent("idle"), cx);
+  fire(5000);
+  assert.notEqual(mod.trace?.word, "ALL QUIET", "an answered question is not finished work");
+  mod.watch(agent("working"), cx);
+  mod.watch(agent("idle"), cx);
+  fire(5000);
+  assert.equal(mod.trace.word, "ALL QUIET");
+});
+
+test("a new peak needs a later rate well past the best, and above the floor", () => {
+  const mod = strip(), { cx } = clockwork();
+  const read = (early, last) => { mod.burn = [...Array(25).fill(early), ...Array(5).fill(last)]; mod.overdrive(cx); return Boolean(mod.record); };
+  mod.peak = null;
+  assert.equal(read(0, 9e6), false, "the first reading only sets the bar");
+  assert.equal(read(0, 9.5e6), false, "inside the margin");
+  assert.equal(read(0, 12e6), true);
+  mod.record = false;
+  mod.peak = 1000;
+  assert.equal(read(0, 5000), false, "under the floor");
+});
+
+test("the local readout leaves out what the computer can't report", () => {
+  const { localLine } = functionsFrom(new URL("./main.js", import.meta.url), { View: class {} }, ["localLine"]);
+  const more = { ramUsed: 2 ** 33, ramTotal: 2 ** 34, uptime: 90_000 };
+  assert.equal(localLine({ cpu: 6.4, gpu: null, ram: 50, disk: 97, temp: null, watts: 39.1, more }), "LOCAL // CPU 6% · RAM 8.0/16.0G · DISK 97% · 39W · UP 1d1h");
+  assert.equal(localLine(null), "LOCAL // NO READING");
 });

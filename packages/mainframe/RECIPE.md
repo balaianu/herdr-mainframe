@@ -16,6 +16,8 @@ The window in Iosevka Term SS08 (terminals) and IBM Plex Mono (chrome), on `#0a0
 
 **Activity ticker.** In the top strip, `BURN`, a 30-bar graph (a minute each) and the last 5 minutes' tokens a minute, all kinds counted, cache reads included; this computer's Claude Code and Devin only. A click opens Agent Usage.
 
+**Small touches.** When the last working agent has stayed quiet for five seconds, a green line crosses the top strip and it reads `ALL QUIET`. A token rate well past the session's best flashes the graph white, `NEW PEAK`. From midnight to six the `MF·2049` stamp reads `NIGHT SHIFT`. A click on the barcode reads this computer once and types a line into the strip: CPU, GPU, RAM, disk, temperature, power and uptime. It works with Machine stats off, and needs `sh` (not Windows outside WSL).
+
 **The panel.** Files (icon-rich explorer), Search, or Changes (git graph) beside the terminals, one at a time.
 
 **Status strip, bottom right** — `MF-2049` with the clock, input/working/done/idle agent counts as small colored numerals.

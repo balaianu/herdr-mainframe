@@ -3,7 +3,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { agents, run, shared, theme, checking, window } from "herdr";
+import { agents, run, shared, setShared, theme, checking, window } from "herdr";
 // names: made-up names while shared `names.hidden` is on.
 import * as alias from "./alias.js";
 
@@ -50,8 +50,8 @@ export default class Status extends View {
   }
 
   // The block hugs its content so the buttons beside it stay right-aligned; it widens only while the alert shows.
-  fit(text, cx) {
-    const px = Math.min(780, 470 + (text ? Math.ceil(text.length * 7) + 64 : 0));
+  fit(text, night, cx) {
+    const px = Math.min(780, 470 + (night ? 28 : 0) + (text ? Math.ceil(text.length * 7) + 64 : 0));
     if (px === this.px || checking()) return;
     this.px = px;
     cx.spawn(async (cx) => { await cx.sleep(0); run("layout.resize", { id: "mf-status", px }); });
@@ -64,7 +64,8 @@ export default class Status extends View {
     const blocked = by("blocked");
     const alert = blocked.length > 0;
     const alertText = alert ? `INPUT REQ · ${nameOf(blocked[0]).toUpperCase()}${blocked.length > 1 ? ` +${blocked.length - 1}` : ""}` : null;
-    this.fit(alertText, cx);
+    const night = new Date().getHours() < 6;
+    this.fit(alertText, night, cx);
 
     return h_flex().id("mf-status").size_full().items_center().justify_end().gap(2).pr(8)
       .font_family(HUD).text_size(11.5)
@@ -93,10 +94,12 @@ export default class Status extends View {
       }))
       .child(div().w(1).h(14).mx(6).bg(t.border))
       .child(h_flex().gap(6).items_center()
-        .child(svg("mods/mainframe-status/barcode.svg").w(30).h(10).text_color(t.ansi2))
+        // Unmarked on purpose: the strip answers a click with a readout.
+        .child(div().id("mf-barcode").on_click(() => setShared("mainframe-egg.dump", Date.now()))
+          .child(svg("mods/mainframe-status/barcode.svg").w(30).h(10).text_color(t.ansi2)))
         // The registration mark, the same ▌ stamp as the wordmark and the ticker.
         .child(h_flex().gap(4).items_center().child(div().w(3).h(10).bg(t.accent))
-          .child(div().text_color(t.ansi2).text_size(10).font_semibold().child("MF·2049")))
+          .child(div().text_color(night ? t.accent : t.ansi2).text_size(10).font_semibold().child(night ? "NIGHT SHIFT" : "MF·2049")))
         .child(h_flex().id("mf-clock").font_semibold().text_color(t.foreground)
           .on_hover((h, cx) => { this.clockHover = h; this.time = clock(); cx.notify(); })
           .child(this.time.slice(0, 2))
