@@ -188,7 +188,7 @@ test("Features switches share choices across layouts and keep the interval throu
   mod.platform = "macos";
   mod.features({});
   // Mainframe's extras start on and keep their own keys, apart from the feature switches.
-  for (const key of ["mainframe-glyphs.enabled", "mainframe-ticker.burn"]) {
+  for (const key of ["mainframe-glyphs.enabled", "mainframe-ticker.burn", "mainframe-pane.power_on"]) {
     assert.ok(controls.get(key).on);
     controls.get(key).click();
     assert.equal(state[key], false);

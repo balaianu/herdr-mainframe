@@ -34,7 +34,7 @@ import * as model from "./model.js";
 import * as opening from "./open.js";
 import * as external from "./external-apps.js";
 import * as stacks from "./stacks.js";
-import { agentGlyph, glyphsOn } from "./agent-glyph.js";
+import { agentGlyph, changed, glyphsOn } from "./agent-glyph.js";
 import Menu, { naming, openMenu } from "./menu.js";
 import Naming from "./naming.js";
 import * as names from "./names.js";
@@ -1235,7 +1235,7 @@ export default class Spaces extends View {
           .when(!tree && letters, el => el.child(div().relative().size(18).flex_none()
             .child(this.letterMark(label, fill))
             .when(sessions > 0, el => el.child(this.sessionBadge(sessions, urgent, on, t)))))
-          .when(!tree && !letters, el => el.child(this.dotMark(emoji, fill, sessions > 0 ? this.sessionBadge(sessions, urgent, on, t, "dot") : glyphsOn() ? div().w(30).flex_none() : null)))
+          .when(!tree && !letters, el => el.child(this.dotMark(emoji, fill, sessions > 0 ? this.sessionBadge(sessions, urgent, on, t, "dot", checking() ? undefined : changed(this, w.id, ["blocked", "done", "working"].includes(urgent) ? urgent : "idle", this.cx)) : glyphsOn() ? div().w(30).flex_none() : null)))
           .when(Boolean(tree) && sessions > 0, el => el.child(this.sessionBadge(sessions, urgent, on, t, "inline")))
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.ansi7).child(text))
           .child(g ? this.gitTail(g, tree, w.name, t, w.id) : div().flex_1())
@@ -1263,14 +1263,14 @@ export default class Spaces extends View {
   // dot's top right, "inline" beside a worktree row's branch icon. The color is the space's most
   // urgent agent's; idle is quiet. Top right, where a count goes. Its ring is cut out of the row's
   // own color, so where it overlaps the mark it reads as set on it.
-  sessionBadge(n, status, selected, t, at) {
+  sessionBadge(n, status, selected, t, at, change) {
     if (at === "dot" && glyphsOn()) {
       const hot = status === "blocked" || status === "done" || status === "working";
       // One width whatever it holds, so the names stay in one column.
       return h_flex().w(30).flex_none().gap(3).items_center()
         .child(div().w(15).flex_none().font_family("IBM Plex Mono").text_size(10).font_semibold()
           .text_color(hot ? tone(t, status) : t.dim).child(n > 1 ? `×${n}` : ""))
-        .child(hot ? agentGlyph(t, status) : div().w(12).flex_none());
+        .child(hot || change ? agentGlyph(t, hot ? status : "idle", { change }) : div().w(12).flex_none());
     }
     if (at === "dot") {
       if (n < 2) return div().w(16).flex_none();
@@ -1414,6 +1414,8 @@ export default class Spaces extends View {
   }
 
   render(cx) {
+    // For the rows, which are built a few calls down.
+    this.cx = cx;
     if (this.other) return this.other.render();
     // The tasks begun here first wait `cx.sleep(0)`: out of the draw, and still this sidebar. Not
     // `await null`: that continuation waits in the job queue every mod shares and can run under

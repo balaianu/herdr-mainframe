@@ -44,9 +44,22 @@ function mix(a, b, k) {
   return "#" + [0, 1, 2].map((i) => Math.round(p(a, i) + (p(b, i) - p(a, i)) * k).toString(16).padStart(2, "0")).join("");
 }
 
+// The sidebar's script samples CPU and power for a second; a click shouldn't wait that long.
+export const quick = (script) => script.replace("sleep 1\n", () => "sleep 0.2\n").replace("($2-$1)/1e6", () => "($2-$1)/2e5");
+
+// A dry word for the hour, or nothing.
+export function salute(hour) {
+  if (hour >= 22 || hour < 6) return "CONSIDER SLEEP";
+  if (hour >= 12 && hour < 14) return "CONSIDER LUNCH";
+  if (hour >= 19 && hour < 21) return "CONSIDER DINNER";
+  return null;
+}
+
 // A figure the computer can't report is left out.
-export function localLine(s) {
-  if (!s) return "LOCAL // NO READING";
+export function localLine(s, hour) {
+  const word = salute(hour);
+  const tail = word ? ` // ${word}` : "";
+  if (!s) return "LOCAL // NO READING" + tail;
   const gb = (n) => (n / 2 ** 30).toFixed(1);
   const has = (v, text) => (v == null ? null : text(v));
   const up = s.more.uptime;
@@ -58,7 +71,7 @@ export function localLine(s) {
     has(s.temp, (v) => `${Math.round(v)}°C`),
     has(s.watts, (v) => `${Math.round(v)}W`),
     has(up, (v) => (v >= 86400 ? `UP ${Math.floor(v / 86400)}d${Math.floor((v % 86400) / 3600)}h` : `UP ${Math.floor(v / 3600)}h${String(Math.floor((v % 3600) / 60)).padStart(2, "0")}m`)),
-  ].filter(Boolean).join(" · ");
+  ].filter(Boolean).join(" · ") + tail;
 }
 
 export default class Strip extends View {
@@ -176,11 +189,11 @@ export default class Strip extends View {
     cx.spawn(async (cx) => {
       let stats = null;
       try {
-        const r = await exec("sh", ["-c", SH, "sh"], { timeout: 15_000 });
+        const r = await exec("sh", ["-c", quick(SH), "sh"], { timeout: 15_000 });
         if (r.stdout.includes("os=")) stats = parseSh(r.stdout);
       } catch {} // No sh here: the line says there is no reading.
       if (asked !== this.asked) return;
-      this.line = localLine(stats);
+      this.line = localLine(stats, new Date().getHours());
       this.dump = 0;
       this.dumpTask = cx.timer.every(28, (cx) => {
         this.dump += 3;

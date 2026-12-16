@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Pane power-on scan, a morph between agent states, and a word about the hour in the barcode readout
 - Small touches: all-quiet sweep, new-peak flash, night-shift stamp and a local machine readout behind the barcode
 - Agent glyphs: a shape for each agent state in the agents list, pane headers and spaces (Mainframe Settings → Features)
 - Activity ticker: Claude Code and Devin tokens over the last 30 minutes in the top strip; click for Agent Usage

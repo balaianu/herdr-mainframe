@@ -12,11 +12,13 @@ The window in Iosevka Term SS08 (terminals) and IBM Plex Mono (chrome), on `#0a0
 
 **Tab bar.** Numbered tabs (`01 LORE`) with amber active underline; small editor/files/search/git quick icons at the right.
 
-**Agent glyphs.** Beside each agent's icon, each shape moving a little: bouncing equalizer bars while working; a solid block with `!` cut out, breathing, for input needed; a block stamped with a check for done, crossed now and then by a glint (it blinks as it lands); the same with an amber dot, breathing, for one marked unread; a resting cursor for idle. The same shapes sit in pane-header lamps, and beside a space's mark for its most urgent agent.
+**Agent glyphs.** Beside each agent's icon, each shape moving a little: bouncing equalizer bars while working; a solid block with `!` cut out, breathing, for input needed; a block stamped with a check for done, crossed now and then by a glint (it grows out of whatever was there); the same with an amber dot, breathing, for one marked unread; a resting cursor for idle. The same shapes sit in pane-header lamps, and beside a space's mark for its most urgent agent.
 
 **Activity ticker.** In the top strip, `BURN`, a 30-bar graph (a minute each) and the last 5 minutes' tokens a minute, all kinds counted, cache reads included; this computer's Claude Code and Devin only. A click opens Agent Usage.
 
-**Small touches.** When the last working agent has stayed quiet for five seconds, a green line crosses the top strip and it reads `ALL QUIET`. A token rate well past the session's best flashes the graph white, `NEW PEAK`. From midnight to six the `MF·2049` stamp reads `NIGHT SHIFT`. A click on the barcode reads this computer once and types a line into the strip: CPU, GPU, RAM, disk, temperature, power and uptime. It works with Machine stats off, and needs `sh` (not Windows outside WSL).
+**Small touches.** When the last working agent has stayed quiet for five seconds, a green line crosses the top strip and it reads `ALL QUIET`. A token rate well past the session's best flashes the graph white, `NEW PEAK`. From midnight to six the `MF·2049` stamp reads `NIGHT SHIFT`. A click on the barcode reads this computer once and types a line into the strip: CPU, GPU, RAM, disk, temperature, power and uptime, with a word about the hour (lunch, dinner, sleep). It works with Machine stats off, and needs `sh` (not Windows outside WSL).
+
+A new pane's header is scanned in once (switch: Pane power-on). Every change of agent state is a short morph: three columns move from the old shape to the new one.
 
 **The panel.** Files (icon-rich explorer), Search, or Changes (git graph) beside the terminals, one at a time.
 

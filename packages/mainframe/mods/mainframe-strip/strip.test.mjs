@@ -1,6 +1,7 @@
 // node --test strip.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { events, functionsFrom, view } from "../../../../docs/tests/mod-view.mjs";
 
 test("a read refused while the window is hidden is asked for again on the next draw", async () => {
@@ -65,4 +66,17 @@ test("the local readout leaves out what the computer can't report", () => {
   const more = { ramUsed: 2 ** 33, ramTotal: 2 ** 34, uptime: 90_000 };
   assert.equal(localLine({ cpu: 6.4, gpu: null, ram: 50, disk: 97, temp: null, watts: 39.1, more }), "LOCAL // CPU 6% · RAM 8.0/16.0G · DISK 97% · 39W · UP 1d1h");
   assert.equal(localLine(null), "LOCAL // NO READING");
+});
+
+test("the readout's parting word follows the hour", () => {
+  const { salute } = functionsFrom(new URL("./main.js", import.meta.url), { View: class {} }, ["salute"]);
+  assert.deepEqual([23, 3, 6, 12, 14, 20, 21].map(salute), ["CONSIDER SLEEP", "CONSIDER SLEEP", null, "CONSIDER LUNCH", null, "CONSIDER DINNER", null]);
+});
+
+test("the click's read shortens the sample and scales the power to match", () => {
+  const { quick } = functionsFrom(new URL("./main.js", import.meta.url), { View: class {} }, ["quick"]);
+  const script = readFileSync(new URL("./parse.js", import.meta.url), "utf8");
+  const out = quick(script);
+  assert.ok(out.includes("sleep 0.2\n") && !out.includes("sleep 1\n"));
+  assert.ok(out.includes("($2-$1)/2e5") && !out.includes("($2-$1)/1e6"));
 });

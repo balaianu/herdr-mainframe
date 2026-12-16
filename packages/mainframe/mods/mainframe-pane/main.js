@@ -8,7 +8,11 @@ import { h_flex } from "gpui-base";
 import { agents, terminals, layoutOptions, panes, props, run, theme, home, layout, shared, spaces, exec, window, checking } from "herdr";
 // names: a made-up folder, branch and name while shared `names.hidden` is on.
 import * as alias from "./alias.js";
-import { agentGlyph, glyphsOn } from "./agent-glyph.js";
+import { agentGlyph, changed, glyphsOn } from "./agent-glyph.js";
+
+export const POWER_ON = "mainframe-pane.power_on";
+// Every header draws from this module: the panes there at its first draw are old ones.
+let known = null;
 
 const hidden = () => shared("names.hidden") === true;
 // A remote terminal's address starts with its machine's name.
@@ -232,6 +236,37 @@ export default class Pane extends View {
     return base;
   }
 
+  // A new pane's header draws itself in, once: the accent line first, then plate to lamp.
+  powerOn(pane, all, cx) {
+    known ??= new Set(all.map((p) => p.pane));
+    if (known.has(pane)) return;
+    known.add(pane);
+    if (shared(POWER_ON) === false) return;
+    this.scan = 0;
+    const task = cx.timer.every(16, (cx) => {
+      // The width is known from the first layout on.
+      if (!this.width) return;
+      this.scan = (this.scan ?? 0) + 0.025;
+      if (this.scan >= 1) { this.scan = null; task.cancel(); }
+      cx.notify();
+    });
+  }
+
+  stage(el, from) {
+    return this.scan == null ? el : el.opacity(Math.max(0, Math.min(1, (this.scan - from) / 0.45)));
+  }
+
+  draw(t, bottom) {
+    const reach = Math.round((this.width ?? 0) * (1 - (1 - Math.min(1, this.scan / 0.8)) ** 3));
+    const edge = () => div().absolute().map((el) => (bottom ? el.top_0() : el.bottom_0()));
+    // The bright head shortens as the line arrives.
+    const head = Math.round(48 * (1 - Math.min(1, this.scan / 0.8)));
+    return div().absolute().inset_0()
+      .child(edge().left_0().right_0().h(1).bg(t.border))
+      .child(edge().left_0().w(reach).h(2).bg(t.accent))
+      .child(edge().left(Math.max(0, reach - head)).w(Math.min(head, reach)).h(2).bg("#ffffff"));
+  }
+
   lamp(t, pane, st, dotOnly = false) {
     const s = STATUS[st];
     const label = s ? s[0] : "IDLE";
@@ -241,7 +276,7 @@ export default class Pane extends View {
       .border_1().border_color(s ? color + "66" : t.border).when(Boolean(s), el => el.bg(color + "14"))
       .when(this.flash, el => el.bg(t.done).border_color(t.done).text_color(t.accent_foreground))
       .font_family(HUD).font_medium().text_size(11).text_color(color)
-      .child(glyphsOn() ? agentGlyph(t, st ?? "idle", { ink: this.flash ? t.accent_foreground : undefined })
+      .child(glyphsOn() ? agentGlyph(t, st ?? "idle", { ink: this.flash ? t.accent_foreground : undefined, change: this.glyphChanges?.get(pane) })
         : s && s[2] ? dot.loop("opacity", { from: 0.25, to: 1, period: 1100 }) : dot)
       .when(!dotOnly, el => el.child(label))
       .map(engrave);
@@ -262,7 +297,11 @@ export default class Pane extends View {
     const name = !masked || !p.terminal ? real : p.name ? alias.label(p.name, p.program?.name) : p.program?.name || "terminal";
     const where = masked ? alias.path(p.cwd, home(), spaces().find((s) => s.tabs?.some((c) => c.id === p.tab))?.name) : folder(p.cwd);
     const branch = masked ? alias.branch(p.branch) : p.branch;
-    if (!checking()) this.poll(cx, false);
+    if (!checking()) {
+      this.poll(cx, false);
+      changed(this, pane, p.status ?? "idle", cx);
+      this.powerOn(pane, all, cx);
+    }
     // A finish flashes the lamp once, on the transition only.
     if (this.last !== null && this.last !== p.status && p.status === "done" && !checking()) {
       this.flash = true;
@@ -302,18 +341,19 @@ export default class Pane extends View {
       .on_hover((hovered, cx) => { this.hovered = hovered; cx.notify(); })
       .on_click(() => run("pane.focus", { pane }))
       .when(Boolean(p.terminal) && terminalHistory, el => el.child(terminalHistoryTarget(bottom)))
-      .child(this.plate(t, pane, p.terminal, on))
+      .child(this.stage(this.plate(t, pane, p.terminal, on), 0))
       // The focused plate ends in a diagonal cut.
       .when(on || this.copied, el => el.child(svg("mods/mainframe-pane/chamfer.svg").w(10).h_full().flex_none().ml(-8).mr(2).text_color(this.copied ? t.done : t.accent)))
       .when(!quiet && fit.chevrons, el => el.child(this.chevrons(t, p.status, on)))
-      .when(fit.sys, el => el.child(this.field(t, "SYS", on)))
-      .when(Boolean(pic), el => el.child(div().flex_none().child(pic)))
-      .child(div().flex_shrink_1().min_w(0).truncate().max_w(260).font_family(HUD).font_semibold().text_size(12.5)
-        .text_color(on ? t.foreground : t.muted).child(String(name).toUpperCase()))
+      .when(fit.sys, el => el.child(this.stage(this.field(t, "SYS", on), 0.2)))
+      .when(Boolean(pic), el => el.child(this.stage(div().flex_none().child(pic), 0.25)))
+      .child(this.stage(div().flex_shrink_1().min_w(0).truncate().max_w(260).font_family(HUD).font_semibold().text_size(12.5)
+        .text_color(on ? t.foreground : t.muted).child(String(name).toUpperCase()), 0.25))
       .child(h_flex().flex_1().min_w(0).gap(10).items_center().text_size(12)
         .when(fit.loc && Boolean(where), el => el.child(this.field(t, "LOC", on))
           .child(div().flex_shrink_1().truncate().font_family(HUD).text_color(on ? t.ansi14 : t.muted).child(where)))
-        .when(fit.git && Boolean(branch), el => el.child(this.gitChip(t, pane, branch, on))))
+        .when(fit.git && Boolean(branch), el => el.child(this.gitChip(t, pane, branch, on)))
+        .map(el => this.stage(el, 0.4)))
       .when(Boolean(this.scrollChip(t, p)), el => el.child(this.scrollChip(t, p)))
       .when(p.zoomed, el => el.child(h_flex().id(`ph-zoomed-${pane}`).flex_none().h(18).px(7).items_center()
         .bg(t.accent).font_family(HUD).font_semibold().text_size(11).text_color(t.accent_foreground).cursor_pointer()
@@ -327,8 +367,8 @@ export default class Pane extends View {
         .child(this.button(t, `ph-x-${pane}`, "close", "pane.close", { pane })))
       .when(!quiet && fit.turn && Boolean(this.turn(t, p.terminal)), el => el.child(this.turn(t, p.terminal)))
       .when(!quiet && fit.elapsed && Boolean(this.elapsed(t, pane, p.status)), el => el.child(this.elapsed(t, pane, p.status)))
-      .child(this.lamp(t, pane, p.status, tight))
+      .child(this.stage(this.lamp(t, pane, p.status, tight), 0.55))
       // signal hairline along the terminal-facing edge
-      .child(this.hairline(t, bottom, on, p.zoomed));
+      .child(this.scan == null ? this.hairline(t, bottom, on, p.zoomed) : this.draw(t, bottom));
   }
 }
