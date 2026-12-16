@@ -14,6 +14,8 @@ The window in Iosevka Term SS08 (terminals) and IBM Plex Mono (chrome), on `#0a0
 
 **Agent glyphs.** Beside each agent's icon, each shape moving a little: bouncing equalizer bars while working; a solid block with `!` cut out, breathing, for input needed; a block stamped with a check for done, crossed now and then by a glint (it blinks as it lands); the same with an amber dot, breathing, for one marked unread; a resting cursor for idle. The same shapes sit in pane-header lamps, and beside a space's mark for its most urgent agent.
 
+**Activity ticker.** In the top strip, `BURN`, a 30-bar graph (a minute each) and the last 5 minutes' tokens a minute, all kinds counted, cache reads included; this computer's Claude Code and Devin only. A click opens Agent Usage.
+
 **The panel.** Files (icon-rich explorer), Search, or Changes (git graph) beside the terminals, one at a time.
 
 **Status strip, bottom right** — `MF-2049` with the clock, input/working/done/idle agent counts as small colored numerals.
@@ -30,7 +32,7 @@ Files' "Find in Folder…" goes to the Search panel; the editor's diff and searc
 
 Hide Names mode (`cmd-shift-h`) redraws names as made-up ones across tabs, sidebar, ticker, status bar, toasts, pane headers and the tab menu, for screenshots and sharing. Terminal, document and side-panel (Files, Search, Git) contents stay real.
 
-Glyphs are on unless switched off (Mainframe Settings → Features → Mainframe; shared `mainframe-glyphs.enabled`). Off, the square lamps are drawn as before.
+Both extras are on unless switched off (Mainframe Settings → Features → Mainframe; shared `mainframe-glyphs.enabled` and `mainframe-ticker.burn`). With glyphs off the square lamps are drawn as before. The ticker reads `burn.mjs` once a minute while the window is visible and nothing while off.
 
 Mainframe Settings opens from menus in Files, Search, Spaces and Quick Actions, or the palette: feature switches (Agent Usage, Machine stats, container discovery, Spotify on macOS), stats refresh, external apps, quick-action editor integration, usage models and prices, tab bar labels.
 

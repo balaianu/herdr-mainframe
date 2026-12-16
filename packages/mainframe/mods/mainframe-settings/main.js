@@ -285,6 +285,7 @@ export default class PowerToolsSettings extends View {
       ])))
       .child(v_flex().w_full().child(heading(t, "Mainframe")).child(card(t, [
         extra(GLYPHS, glyphsOn(), "Agent glyphs", "An animated shape for each agent state, in the agents list, pane headers and spaces. Off, the square lamps."),
+        extra("mainframe-ticker.burn", shared("mainframe-ticker.burn") !== false, "Activity ticker", "Claude Code and Devin tokens over the last 30 minutes, in the top strip. This computer only."),
       ])))
       .child(v_flex().w_full().child(heading(t, "Status bar")).child(card(t, [
         feature("spotify_mini", "Spotify Mini", "Show playback controls and enable the player and its shortcuts."),

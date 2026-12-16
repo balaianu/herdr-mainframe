@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Agent glyphs: a shape for each agent state in the agents list, pane headers and spaces (Mainframe Settings → Features)
+- Activity ticker: Claude Code and Devin tokens over the last 30 minutes in the top strip; click for Agent Usage
 - Agent Usage tracks Devin CLI: daily and weekly quota, requests, tokens, projects and sessions
 
 ## v0.1.0

@@ -24,7 +24,8 @@ collision, and upstream improvements are ported forward deliberately (see
 - **Spaces sidebar** — machines as NODE rows with live CPU/RAM/disk/power/temperature
   per machine, spaces grouped under them, dropped machines keep their rows dimmed with
   a pulsing SIGNAL LOST badge
-- **Agent glyphs** — a moving shape for each agent state, with a switch in Settings
+- **Agent glyphs and activity ticker** — a shape for each agent state, and recent
+  token use in the top strip; each has a switch in Settings
 - **Agent Usage** — subscription limits, token pace and weekly forecast, in the sidebar
   and as a full dialog (`cmd-shift-u`), for Claude Code, Codex, Copilot, OpenCode,
   Antigravity and Devin

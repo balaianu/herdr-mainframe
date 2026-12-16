@@ -3,13 +3,19 @@
 
 import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { agents, checking, focused, machines, panes, shared, spaces, theme } from "herdr";
+import { agents, appHome, checking, exec, focused, machines, panes, run, shared, spaces, theme, window } from "herdr";
 // names: made-up names while shared `names.hidden` is on.
 import * as alias from "./alias.js";
 
 const HUD = "IBM Plex Mono";
 const DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 const TRACE_MS = 3200;
+export const BURN = "mainframe-ticker.burn";
+const BURN_MS = 60_000;
+const burnOn = () => shared(BURN) !== false;
+// The rate is the last five minutes' average.
+export const burnRate = (buckets) => buckets.slice(-5).reduce((a, n) => a + n, 0) / 5;
+export const tokens = (n) => (n >= 999_500 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(Math.round(n)));
 
 const label = (t, text) => div().flex_none().text_color(t.dim).font_medium().text_size(10).child(text);
 const sep = (t) => div().flex_none().text_color(t.border).child("·");
@@ -41,6 +47,43 @@ export default class Strip extends View {
     });
     this.prev = null;
     this.trace = null;
+    this.burn = null;
+    this.wasBurning = false;
+    if (!checking()) cx.timer.every(BURN_MS, (cx) => this.readBurn(cx));
+  }
+
+  // Nothing is read while the graph is off or the window is hidden.
+  readBurn(cx) {
+    if (!burnOn() || window()?.visible === false || this.reading) return false;
+    this.reading = true;
+    cx.spawn(async (cx) => {
+      try {
+        const r = await exec("node", [`${appHome()}/mods/mainframe-strip/burn.mjs`], { timeout: 15_000 });
+        const doc = r.code === 0 ? JSON.parse(r.stdout) : null;
+        this.burn = Array.isArray(doc?.buckets) ? doc.buckets : null;
+      } catch { this.burn = null; }
+      this.reading = false;
+      cx.notify();
+    });
+    return true;
+  }
+
+  burnGraph(t, cx) {
+    const on = burnOn();
+    // Read at once when first drawn or switched on, then by the timer.
+    // A read refused before the window shows is asked for again on the next draw.
+    if (!on) this.wasBurning = false;
+    else if (!this.wasBurning && !checking()) this.wasBurning = this.readBurn(cx);
+    if (!on || !this.burn) return null;
+    const most = Math.max(...this.burn);
+    return h_flex().id("mf-burn").flex_none().gap(6).items_center().cursor_pointer()
+      .tooltip("Claude Code and Devin tokens a minute on this computer, last 30 minutes. The figure is the last 5 minutes' average.")
+      .on_click(() => run("mod.open", { name: "mainframe-agent-usage" }))
+      .child(label(t, "BURN"))
+      .child(h_flex().h(12).items_end().gap(1).children(this.burn.map((n) => div().w(2)
+        .h(n > 0 ? Math.max(2, Math.round(n / most * 12)) : 1).bg(n > 0 ? t.accent : t.border))))
+      .child(div().flex_none().text_color(t.foreground).child(`${tokens(burnRate(this.burn))}/min`))
+      .child(sep(t));
   }
 
   // Status changes become one short line in the ticker, newest wins.
@@ -92,6 +135,7 @@ export default class Strip extends View {
     const zoomed = tabPanes.some((p) => p.zoomed);
     const d = new Date();
     const date = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")} ${DAYS[d.getDay()]}`;
+    const burn = this.burnGraph(t, cx);
     const root = h_flex().id("mf-ticker").relative().size_full().pl(2).pr(12).gap(8).items_center()
       .bg(t.chrome).font_family(HUD).text_size(11)
       .child(div().flex_none().w(3).h(10).bg(t.accent))
@@ -113,6 +157,7 @@ export default class Strip extends View {
         .when(Boolean(tr), (el) => el.child(div().truncate().font_semibold()
           .text_color(tr.status === "blocked" ? t.blocked : tr.status === "done" ? t.done : t.working)
           .loop("opacity", { from: 0.55, to: 1, period: 700 }).child(`› ${String(nameOf(tr.agent)).toUpperCase()} ${tr.word}`))))
+      .when(Boolean(burn), (el) => el.child(burn))
       // The status bar already counts agents; the ticker reports the space's branch and the tab's panes.
       .when(Boolean(branch), (el) => el.child(label(t, "BR"))
         .child(div().flex_none().max_w(220).truncate().text_color(t.ansi11).child(`⎇ ${branch}`))
