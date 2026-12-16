@@ -1,6 +1,6 @@
 // A subscription can be reported by several apps. Keep every file source independent
 // until the owner explicitly links it. Never add account percentages together.
-import { agentOn, CODEX_QUOTA_NETWORK, AGY_QUOTA_NETWORK, COPILOT_QUOTA_NETWORK, agentOf, QUOTA_AGENTS } from "./usage-agents.js";
+import { agentOn, CODEX_QUOTA_NETWORK, AGY_QUOTA_NETWORK, COPILOT_QUOTA_NETWORK, DEVIN_QUOTA_NETWORK, agentOf, QUOTA_AGENTS } from "./usage-agents.js";
 import { project, machine } from "./alias.js";
 
 export const HIDDEN_QUOTAS = "mainframe-agent-usage.hiddenQuotas";
@@ -16,6 +16,7 @@ export function quotaPrefs(shared) {
       (a.machine ?? "") < (b.machine ?? "") ? -1 : (a.machine ?? "") > (b.machine ?? "") ? 1 : 0) : [],
     online: shared(AGY_QUOTA_NETWORK) === true,
     copilotOnline: shared(COPILOT_QUOTA_NETWORK) === true,
+    devinOnline: shared(DEVIN_QUOTA_NETWORK) === true,
     hidden: shared(HIDDEN_QUOTAS) ?? {},
     links: shared(QUOTA_LINKS) ?? {},
     masked: shared("names.hidden") === true,
@@ -272,13 +273,13 @@ export function subscriptionReadings(native, quotas = [], prefs = {}, now = Date
 
 // Readings shared by the widget and the settings panel. Keep forecasts and
 // chart calculations out of the settings package.
-export function pollReadings(claude, codex, now, copilot, agy, quotas, prefs, online) {
+export function pollReadings(claude, codex, now, copilot, agy, quotas, prefs, online, devin = null) {
   const fiveHours = 300 * 60_000;
   const weekly = (r) => r && { at: r.at, shortAt: r.shortAt, week: r.resets ? r : null, fiveHour: r.fiveHour };
   const shorts = codex?.shorts ?? (codex?.short ? [codex.short] : []);
   const five = codexFiveHour(shorts, now);
   const native = {
-    claude: weekly(claude), copilot, agy: weekly(agy),
+    claude: weekly(claude), copilot, agy: weekly(agy), devin: weekly(devin),
     codex: codex && { at: codex.week?.at ?? codex.at, week: codex.week, fiveHour: five, shortAt: five?.at ?? codex.at },
   };
   const rows = subscriptionReadings(native, [...quotas, ...(prefs?.codexSources ?? [])], prefs, now);
@@ -304,7 +305,7 @@ export function linkedViewAt(view, now) {
 // Online permission is independent of visibility. If a collector was started with
 // different permissions or links, its answer must not replace the current one.
 export function collectionKey(agents, prefs) {
-  return JSON.stringify([agents, prefs.online, prefs.copilotOnline, prefs.codexOnline, prefs.links]);
+  return JSON.stringify([agents, prefs.online, prefs.copilotOnline, prefs.codexOnline, prefs.devinOnline, prefs.links]);
 }
 
 export function quotaFlags(agents, prefs) {
@@ -312,6 +313,7 @@ export function quotaFlags(agents, prefs) {
     ...(prefs.codexOnline && agents.includes("codex") ? ["--codex-quota-network"] : []),
     ...(prefs.online && agents.includes("agy") ? ["--agy-quota-network"] : []),
     ...(prefs.copilotOnline && agents.includes("copilot") ? ["--copilot-quota-network"] : []),
+    ...(prefs.devinOnline && agents.includes("devin") ? ["--devin-quota-network"] : []),
   ];
 }
 

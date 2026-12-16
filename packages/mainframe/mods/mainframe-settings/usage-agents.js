@@ -18,6 +18,7 @@ export const COLLECT_DEVCONTAINERS = "mainframe-agent-usage.collectDevcontainers
 export const AGY_QUOTA_NETWORK = "mainframe-agent-usage.agyQuotaNetwork";
 export const CODEX_QUOTA_NETWORK = "mainframe-agent-usage.codexQuotaNetwork";
 export const COPILOT_QUOTA_NETWORK = "mainframe-agent-usage.copilotQuotaNetwork";
+export const DEVIN_QUOTA_NETWORK = "mainframe-agent-usage.devinQuotaNetwork";
 
 export const AGENTS = [
   { id: "claude", name: "Claude", long: "Claude Code", icon: "icons/claude.svg", files: "~/.claude/projects",
@@ -30,6 +31,8 @@ export const AGENTS = [
     files: "~/.local/share/opencode", cost: "usd" },
   { id: "agy", name: "Agy", long: "Antigravity CLI", icon: "icons/antigravity.svg", files: "~/.gemini/antigravity-cli/brain",
     limit: "Weekly and five-hour limits", window: "week", cost: "none" },
+  { id: "devin", name: "Devin", long: "Devin CLI", icon: "mods/mainframe-agent-usage/devin.svg", tint: true, files: "~/.local/share/devin/cli",
+    limit: "Daily and weekly quota saved when a Devin session starts", window: "week", cost: "none" },
 ];
 
 export const AGENT_IDS = AGENTS.map((a) => a.id);
@@ -55,4 +58,5 @@ export const ONLINE_QUOTAS = [
   { id: "codex", key: CODEX_QUOTA_NETWORK, name: "Codex", method: "Codex CLI" },
   { id: "agy", key: AGY_QUOTA_NETWORK, name: "Antigravity CLI", method: "agy usage --json" },
   { id: "copilot", key: COPILOT_QUOTA_NETWORK, name: "Copilot", method: "Copilot CLI" },
+  { id: "devin", key: DEVIN_QUOTA_NETWORK, name: "Devin", method: "devin list" },
 ];

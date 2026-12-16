@@ -18,7 +18,7 @@ const panel = { ...mode, layoutOptions: () => ({}), codexFiveHour, quotaPrefs, c
 test("the widget applies switches on redraw and ignores a poll for the old selection", async () => {
   const { cx, settle } = events();
   const now = Date.now(), week = { at: now, pct: 0, resets: now + WEEK_MS };
-  const state = { [dashboard]: { at: now, claude: week, codex: { week }, copilot: { ...week, start: now - WEEK_MS }, agy: week },
+  const state = { [dashboard]: { at: now, claude: week, codex: { week }, copilot: { ...week, start: now - WEEK_MS }, agy: week, devin: week },
     "mainframe-agent-usage.agyQuotaNetwork": true };
   const shared = key => state[key];
   const mod = view(source("glance.js"), { layoutOptions: () => ({}), shared, mergeAgy, codexFiveHour, settingsSources, POLL_SOURCES, setShared: (key, value) => { state[key] = value; }, checking: () => true, app: () => ({ active: true }), AGENTS, quotaAgentsOn, quotaPrefs, widgetRows,

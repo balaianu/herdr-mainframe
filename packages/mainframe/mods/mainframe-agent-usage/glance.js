@@ -5,13 +5,14 @@
 // limits step (`collect.mjs --limits`): for Claude, the statusline's cache file, a few hundred
 // bytes, and limits.json, so the widget believes what the dialog does, a reset of the limit
 // too; without node, they read the cache file and its age themselves. For Copilot, its user
-// cache's newest reading (copilot-user-cache.json, a few KB), or the dialog's when newer. Every
+// cache's newest reading (copilot-user-cache.json, a few KB), or the dialog's when newer. For
+// Devin, the account status it saves when a session starts, or the dialog's when newer. Every
 // SLOW_POLL, one small `sh` (CODEX_READ) prints the last rate_limits lines of the newest Codex
 // session file, and without one the dialog's snapshot stands in. Every dashboard collection
 // publishes its limits to the widget. Its refresh button reads every agent immediately using the
 // same light poll. An agent turned off in Agent Usage settings (usage-agents.js) is not read.
 // The limits step also reads independent local quota files. Only explicit opt-ins add
-// online Codex, Agy or Copilot quota commands to the five-minute poll.
+// online Codex, Agy, Copilot or Devin quota commands to the five-minute poll.
 //
 // Each subscription has a row for its most urgent window. The shared footer previews the
 // hovered row. The rail keeps every icon and percentage, with the full reading on hover.
@@ -86,6 +87,9 @@ function snapshotWeek(w) {
   return w?.at != null ? { at: w.at, shortAt: w.shortAt, weekMachine: w.weekMachine, shortMachine: w.shortMachine, pct: w.pct ?? null, resets: w.end ?? w.stale ?? null, samples: w.samples ?? [], fiveHour: w.fiveHour ?? null } : null;
 }
 
+// The limits step's reading of a weekly agent, as snapshotWeek() gives the dialog's.
+const pollWeek = r => r && { at: r.at, pct: r.week?.pct ?? null, resets: r.week?.resets ?? null, samples: r.week?.samples ?? [], fiveHour: r.fiveHour ?? null };
+
 function compactQuotas(files) {
   // Shared state is read on every draw. Keep the recent burst samples but leave full
   // weekly trails and previous windows in the dialog.
@@ -98,7 +102,7 @@ function compactQuotas(files) {
 function snapshotLimits(s) {
   const quotas = compactQuotas(s.quotas);
   return { at: s.at, agents: s.agents, scanAt: s.scanAt, cacheAt: s.cacheAt, claude: snapshotWeek(s.weeks.claude), codex: snapshotCodex(s),
-    copilot: snapshotCopilot(s), agy: snapshotWeek(s.weeks.agy), quotas, quotasAt: s.quotasAt, online: s.online ?? [] };
+    copilot: snapshotCopilot(s), agy: snapshotWeek(s.weeks.agy), devin: snapshotWeek(s.weeks.devin), quotas, quotasAt: s.quotasAt, online: s.online ?? [] };
 }
 
 export function publishLimits(s) {
@@ -129,9 +133,11 @@ export default class Glance {
     this.codexAt = 0;
     this.copilot = null;   // its month: the limits step's or the snapshot's, the newer
     this.agy = null;
+    this.devin = null;     // its day and week: the limits step's or the snapshot's, the newer
     this.agyAt = 0;
     this.codexOnlineAt = 0;
     this.copilotOnlineAt = 0;
+    this.devinOnlineAt = 0;
     this.online = [];
     this.quotas = [];
     this.prefs = quotaPrefs(shared);
@@ -206,6 +212,11 @@ export default class Glance {
     return Math.max(week && week === incoming.week ? at : 0, fiveHour && fiveHour === incoming.fiveHour ? shortAt : 0);
   }
 
+  // Devin saves both windows together, so the newer reading replaces the other whole.
+  acceptDevin(reading) {
+    if (reading && !(reading.at < this.devin?.at)) this.devin = reading;
+  }
+
   syncDashboard(now) {
     const update = shared(DASHBOARD_LIMITS);
     if (!update || update.at <= this.dashboardAt) return false;
@@ -218,6 +229,7 @@ export default class Glance {
       this.codex = update.codex;
       this.codexAt = update.at;
     }
+    this.acceptDevin(update.devin);
     if (this.prefs.online && update.agy) {
       const observed = this.acceptAgy(update.agy, now);
       if (observed) this.agyAt = Math.max(this.agyAt, Math.min(observed, update.at));
@@ -247,7 +259,9 @@ export default class Glance {
       // Local quota files work even when all agents are disabled. They share the Node poll.
       const onlineCodex = active && on("codex") && this.prefs.codexOnline && (manual || now - this.codexOnlineAt >= SLOW_POLL);
       if (onlineCodex) this.codexOnlineAt = now;
-      const step = this.readLimits(on, onlineCopilot, onlineCodex);
+      const onlineDevin = active && on("devin") && this.prefs.devinOnline && (manual || now - this.devinOnlineAt >= SLOW_POLL);
+      if (onlineDevin) this.devinOnlineAt = now;
+      const step = this.readLimits(on, onlineCopilot, onlineCodex, onlineDevin);
       const [doc, local, codex, agy] = await Promise.all([
         step,
         on("claude") ? step.then((d) => usageOn() && id === this.pollId ? this.readClaude(d?.limits) : null) : null,
@@ -264,6 +278,7 @@ export default class Glance {
       }
       this.prefs.codexSources = quotaPrefs(shared).codexSources;
       this.publishSources(doc, now, onlineCopilot);
+      if (on("devin")) this.acceptDevin(pollWeek(doc?.limits?.devin));
       if (dashboardAt !== this.dashboardAt) {
         if (this.updateShown(Date.now())) cx.notify();
         return;
@@ -301,7 +316,7 @@ export default class Glance {
   rows(now, prefs, makeRows = widgetRows, enabled = this.enabled) {
     const on = (id) => enabled.includes(id);
     return makeRows(on("claude") ? this.reading : null, on("codex") ? this.codex : null, now, on("copilot") ? this.copilot : null,
-      on("agy") && prefs.online ? this.agy : null, this.quotas, prefs, on("copilot") ? this.online : []);
+      on("agy") && prefs.online ? this.agy : null, this.quotas, prefs, on("copilot") ? this.online : [], on("devin") ? this.devin : null);
   }
 
   updateShown(now) {
@@ -315,10 +330,10 @@ export default class Glance {
   }
 
   // The collector's limits step. Keep the previous local files on failure (e.g. no Node).
-  async readLimits(on, onlineCopilot, onlineCodex) {
-    let finish, finishCodex, doc;
+  async readLimits(on, onlineCopilot, onlineCodex, onlineDevin) {
+    let finish, finishCodex, finishDevin, doc;
     try {
-      const flags = ["claude", "copilot"].filter((a) => !on(a)).map((a) => `--no-${a}`);
+      const flags = ["claude", "copilot", "devin"].filter((a) => !on(a)).map((a) => `--no-${a}`);
       if (onlineCopilot && on("copilot") && quotaPrefs(shared).copilotOnline) {
         flags.push("--copilot-quota-network");
         finish = beginCheck(shared, setShared, "copilot");
@@ -327,11 +342,16 @@ export default class Glance {
         flags.push("--codex-quota-network");
         finishCodex = beginCodexCheck(shared, setShared);
       }
-      const r = await exec("node", [COLLECT(), "--limits", ...flags], { timeout: onlineCopilot || onlineCodex ? ONLINE_TIMEOUT : LIMITS_TIMEOUT });
+      if (onlineDevin && quotaPrefs(shared).devinOnline) {
+        flags.push("--devin-quota-network");
+        finishDevin = beginCheck(shared, setShared, "devin");
+      }
+      const r = await exec("node", [COLLECT(), "--limits", ...flags], { timeout: onlineCopilot || onlineCodex || onlineDevin ? ONLINE_TIMEOUT : LIMITS_TIMEOUT });
       if (r.code === 0) doc = JSON.parse(r.stdout);
     } catch {} finally {
       if (usageOn()) {
         finish?.(doc?.limits?.copilotOnline);
+        finishDevin?.(doc?.limits?.devinOnline);
         finishCodex?.(doc?.limits);
       }
     }
@@ -440,11 +460,12 @@ export default class Glance {
     const enabled = quotaAgentsOn(shared);
     const prefs = quotaPrefs(shared);
     const repoll = this.enabled.join() !== enabled.join() || this.prefs.online !== prefs.online || this.prefs.copilotOnline !== prefs.copilotOnline ||
-      this.prefs.codexOnline !== prefs.codexOnline;
+      this.prefs.codexOnline !== prefs.codexOnline || this.prefs.devinOnline !== prefs.devinOnline;
     if (repoll || JSON.stringify(this.prefs) !== JSON.stringify(prefs)) {
       this.enabled = enabled;
       this.prefs = prefs;
       if (!prefs.codexOnline) this.codexOnlineAt = 0;
+      if (!prefs.devinOnline) this.devinOnlineAt = 0;
       if (!prefs.online) this.agy = null;
       if (!prefs.online || !enabled.includes("agy")) this.agyAt = 0;
       if (!prefs.copilotOnline || !enabled.includes("copilot")) {

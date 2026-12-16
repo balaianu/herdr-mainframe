@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Agent Usage tracks Devin CLI: daily and weekly quota, requests, tokens, projects and sessions
+
 ## v0.1.0
 
 Initial release.

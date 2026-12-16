@@ -1,4 +1,4 @@
-// collect.mjs: Claude Code, Codex, Copilot, OpenCode, Antigravity CLI and local subscription
+// collect.mjs: Claude Code, Codex, Copilot, OpenCode, Antigravity CLI, Devin CLI and local subscription
 // readings on this machine, as one JSON document.
 //
 //   node collect.mjs [flags]
@@ -10,7 +10,7 @@
 //   --no-rg         don't use ripgrep even when it is on PATH
 //   --now <ms>      the time to count days from (tests)
 //   --no-devcontainers  skip Docker and show only host usage, without removing container history
-//   --no-claude, --no-codex, --no-copilot, --no-opencode, --no-agy  skip that agent and leave its history,
+//   --no-claude, --no-codex, --no-copilot, --no-opencode, --no-agy, --no-devin  skip that agent and leave its history,
 //                   limits and models out of the answer (kept on disk)
 //   --docker-timeout <ms>  how long docker may take to answer (default 3000; a copy gets 10 times that)
 //   --pretty        indent the JSON
@@ -19,6 +19,7 @@
 //   --codex-quota-network    allow Codex CLI to read ChatGPT account limits online
 //   --copilot-quota-network  allow Copilot CLI to refresh its quota online
 //   --agy-quota-network  allow `agy usage --json` to refresh quotas (may contact its backend)
+//   --devin-quota-network  allow Devin CLI to refresh its saved account status online
 //   --agy-limits    only Agy's limits and limits.json: the sidebar's 5-minute poll
 //
 // Environment:
@@ -28,7 +29,8 @@
 //                       platform's cache folder: %LOCALAPPDATA%\copilot, ~/Library/Caches/copilot,
 //                       $XDG_CACHE_HOME/copilot), when --home is not given; LOCALAPPDATA and
 //                       XDG_CACHE_HOME too
-//   XDG_DATA_HOME, OPENCODE_DB  OpenCode's data root and database override, when --home is not given
+//   XDG_DATA_HOME, OPENCODE_DB  OpenCode's data root and database override, when --home is not given;
+//                       Devin's sessions and saved status follow XDG_DATA_HOME and XDG_CACHE_HOME too
 //   HERDR_USAGE_SQLITE  empty: node:sqlite or sqlite3 on PATH. Tests can force "cli", "none" or
 //                       a JSON command array (program and initial arguments) for the sqlite3 CLI.
 //   HERDR_USAGE_DOCKER  the command run in place of `docker`, as a JSON array whose first item is the
@@ -36,6 +38,7 @@
 //                       For the tests, whose stand-in for docker is a script: Windows starts no
 //                       script by its name. Unset or empty: `docker`, from PATH.
 //   HERDR_USAGE_AGY     the command run in place of `agy`, as a JSON array of strings (for tests).
+//   HERDR_USAGE_DEVIN   the same for Devin CLI's optional status refresh.
 //   HERDR_USAGE_COPILOT the same for Copilot CLI's optional quota request.
 //
 // Node >= 18, no dependencies. Prints one JSON document on stdout; errors go to
@@ -57,6 +60,7 @@
 //             hourly trail, recent samples and its restarts (week: { pct, resets, trail, samples, restarts },
 //             codexTrail) and the earlier weeks' peaks (weeks)
 //             agy: optional Antigravity five-hour and weekly windows
+//             devin: the daily (fiveHour, with its windowMs) and weekly windows Devin last saved
 //             codexOnline: optional five-hour and weekly account windows, separate from sessions
 //             copilotOnline: optional CLI snapshot, isolated from the cache and its history
 //   cacheAt   local Copilot cache scan time, including scans that find no entry
@@ -188,13 +192,15 @@ const CLAUDE_NEEDLES = ['"usage":{', '"type":"cost-state"', '"type":"ai-title"']
 const CODEX_NEEDLES = ['"type":"session_meta"', '"type":"turn_context"', '"type":"token_count"'];
 const COPILOT_NEEDLES = ['"type":"assistant.message"', '"type":"session.model_change"', '"type":"session.shutdown"', '"type":"session.start"', '"type":"session.resume"', '"type":"session.usage_record"', '"premium_interactions":{'];
 const NEEDLES = { claude: CLAUDE_NEEDLES, codex: CODEX_NEEDLES, copilot: COPILOT_NEEDLES };
-const AGENTS = [...Object.keys(NEEDLES), 'opencode', 'agy'];
+const AGENTS = [...Object.keys(NEEDLES), 'opencode', 'agy', 'devin'];
+// These reconcile their settled days in a file of their own, never in history.json.
+const OWN_HISTORY = new Set(['agy', 'devin']);
 
 // ---------------------------------------------------------------- arguments
 
 function parseArgs(argv) {
   const o = { home: null, state: undefined, rg: true, now: null, pretty: false, help: false, limits: false,
-    quotas: true, agyLimits: false, agyQuotaNetwork: false, codexQuotaNetwork: false, copilotQuotaNetwork: false,
+    quotas: true, agyLimits: false, agyQuotaNetwork: false, codexQuotaNetwork: false, copilotQuotaNetwork: false, devinQuotaNetwork: false,
     devcontainers: true, dockerTimeout: 3000, off: [] };
   for (let i = 0; i < argv.length; i++) {
     let a = argv[i];
@@ -217,6 +223,7 @@ function parseArgs(argv) {
     else if (a === '--agy-quota-network' && inline === null) o.agyQuotaNetwork = true;
     else if (a === '--codex-quota-network' && inline === null) o.codexQuotaNetwork = true;
     else if (a === '--copilot-quota-network' && inline === null) o.copilotQuotaNetwork = true;
+    else if (a === '--devin-quota-network' && inline === null) o.devinQuotaNetwork = true;
     else if (/^--no-/.test(a) && AGENTS.includes(a.slice(5))) { if (!o.off.includes(a.slice(5))) o.off.push(a.slice(5)); }
     else if (a === '--docker-timeout') { o.dockerTimeout = Number(val()); if (!Number.isFinite(o.dockerTimeout) || o.dockerTimeout <= 0) throw new Error('--docker-timeout needs a number of ms'); }
     else if (a === '--pretty') o.pretty = true;
@@ -1098,6 +1105,227 @@ function keepAgy(file, transcripts, meta) {
     }
   }
   if (changed) writeAtomic(file, { v: STATE_V, conversations: [...conversations.values()] });
+}
+
+// ---------------------------------------------------------------- Devin CLI
+
+const DAY_MS = 86400000;
+const DEVIN_STATUS_BYTES = 4 << 20;
+// Rows just under the cursor are read again: Devin can fill in a reply after inserting it.
+const DEVIN_OVERLAP = 5000;
+
+function devinPaths(home, useEnv) {
+  const root = (name, ...fallback) => path.join((useEnv && process.env[name]) || path.join(home, ...fallback), 'devin', 'cli');
+  return { db: path.join(root('XDG_DATA_HOME', '.local', 'share'), 'sessions.db'), cache: root('XDG_CACHE_HOME', '.cache') };
+}
+
+// One protobuf message's fields: a varint as a BigInt, a length-delimited one as its bytes.
+function protoFields(buf) {
+  const fields = new Map();
+  let i = 0;
+  const varint = () => {
+    let value = 0n;
+    for (let shift = 0n; shift < 70n; shift += 7n) {
+      if (i >= buf.length) break;
+      const byte = buf[i++];
+      value |= BigInt(byte & 127) << shift;
+      if (byte < 128) return value;
+    }
+    throw new Error('bad varint');
+  };
+  while (i < buf.length) {
+    const tag = Number(varint()), kind = tag & 7;
+    let value = null;
+    if (kind === 0) value = varint();
+    else {
+      const size = kind === 1 ? 8 : kind === 5 ? 4 : kind === 2 ? Number(varint()) : NaN;
+      if (!(size <= buf.length - i)) throw new Error('bad field');
+      if (kind === 2) value = buf.subarray(i, i + size);
+      i += size;
+    }
+    fields.set(Math.floor(tag / 8), value);
+  }
+  return fields;
+}
+
+// The plan status in the account status Devin saves when a session starts. The format is
+// Devin's own: anything unexpected is no reading. The account details beside it are never read out.
+const DEVIN_PLAN = 13;
+const DEVIN_WINDOWS = { day: { left: 14, resets: 17, ms: DAY_MS }, week: { left: 15, resets: 18, ms: 7 * DAY_MS } };
+function parseDevinStatus(doc, now) {
+  if (doc?.version !== 1 || !Number.isSafeInteger(doc.fetched_at_secs) || typeof doc.payload !== 'string') return null;
+  const at = doc.fetched_at_secs * 1000;
+  if (at < 1e12 || at > now) return null;
+  const bytes = protoFields(Buffer.from(doc.payload, 'base64')).get(DEVIN_PLAN);
+  if (!Buffer.isBuffer(bytes)) return null;
+  const plan = protoFields(bytes);
+  const known = Object.values(DEVIN_WINDOWS).some(w => plan.has(w.left));
+  const read = ({ left, resets, ms }) => {
+    // Zero is not written in this format. The other window's figure shows that the fields are still these.
+    const remaining = plan.has(left) ? plan.get(left) : known ? 0n : null;
+    const reset = plan.get(resets);
+    if (typeof remaining !== 'bigint' || remaining > 100n || typeof reset !== 'bigint') return null;
+    const end = Number(reset) * 1000;
+    return end > at && end <= at + ms + 3600000 ? { pct: 100 - Number(remaining), resets: end } : null;
+  };
+  const day = read(DEVIN_WINDOWS.day), week = read(DEVIN_WINDOWS.week);
+  if (!day && !week) return null;
+  return { at, fiveHour: day && { ...day, windowMs: DAY_MS }, week: week && { ...week, samples: [], trail: [], restarts: [] }, weeks: [] };
+}
+
+function devinLimits(dir, now) {
+  let names = [], best = null;
+  try { names = fs.readdirSync(dir).filter(n => /^user_status\..+\.bin$/.test(n)).sort(); } catch {}
+  for (const name of names) {
+    try {
+      const file = path.join(dir, name), st = fs.lstatSync(file);
+      if (!st.isFile() || st.size > DEVIN_STATUS_BYTES) continue;
+      // Each login leaves its own file. The newest one is the login in use.
+      const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (best && !(doc.fetched_at_secs * 1000 > best.at)) continue;
+      best = { at: doc.fetched_at_secs * 1000, doc };
+    } catch {}
+  }
+  try { return best && parseDevinStatus(best.doc, now); } catch { return null; }
+}
+
+// Any Devin command that starts an agent saves a new account status first. Listing sessions is
+// the cheapest one. It must stay inside its own process: the default is the shared background
+// daemon, which a newer CLI replaces, cutting off every open session.
+function refreshDevin(home, customHome) {
+  return new Promise(resolve => {
+    try {
+      const cmd = quotaCommand('devin', home, customHome);
+      const child = cmd && spawnQuota(cmd, ['list', '--format', 'json', '--process-model', 'in-process']);
+      if (!child) return resolve(false);
+      watchQuota(child, 15_000, resolve);
+      child.stdout.resume();
+    } catch { resolve(false); }
+  });
+}
+
+// Devin stores a reply again under new rows, with a new row time, whenever it rewrites a
+// conversation. The request id and the time in the reply's own metadata stay the same.
+// Conversation text never leaves the query.
+function devinRows(query, cursor) {
+  const max = query('SELECT max(row_id) AS m FROM message_nodes')[0]?.m ?? 0;
+  const after = max < cursor ? 0 : Math.max(0, cursor - DEVIN_OVERLAP);
+  const field = (name, at) => `json_extract(msg, '$.metadata.${at}') AS ${name}`;
+  const fresh = `row_id > ${Number(after)} AND row_id <= ${Number(max)}`;
+  const replies = query(`SELECT id, group_concat(node) AS nodes, min(sid) AS sid, min(ts) AS ts, max(model) AS model,
+      max(tin) AS tin, max(tout) AS tout, max(cr) AS cr, max(cw) AS cw FROM (
+    SELECT session_id AS sid, node_id AS node, ${field('id', 'request_id')}, ${field('ts', 'created_at')}, ${field('model', 'generation_model')},
+      ${field('tin', 'metrics.input_tokens')}, ${field('tout', 'metrics.output_tokens')},
+      ${field('cr', 'metrics.cache_read_tokens')}, ${field('cw', 'metrics.cache_creation_tokens')}
+    FROM (SELECT session_id, node_id, CASE WHEN json_valid(chat_message) THEN chat_message END AS msg
+      FROM message_nodes WHERE ${fresh})
+    WHERE json_extract(msg, '$.role') = 'assistant'
+  ) WHERE id IS NOT NULL GROUP BY id`);
+  return { max, replies, isSub: devinSubagents(query, fresh), sessions: query('SELECT id, title, working_directory AS dir FROM sessions') };
+}
+
+// Every agent's conversation is a tree of its own, under that agent's system prompt. Devin only
+// keeps the current tree of each subagent in subagent_heads, so older trees are recognized by a
+// prompt that opens like one of those, and like no main conversation's.
+function devinSubagents(query, fresh) {
+  if (!query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'subagent_heads'").length) return () => false;
+  const heads = query('SELECT session_id AS s, chain_node_id AS n FROM subagent_heads');
+  if (!heads.length) return () => false;
+  const mains = query('SELECT id AS s, main_chain_id AS n FROM sessions WHERE main_chain_id IS NOT NULL');
+  const key = (s, n) => s + SEP + n;
+  const parents = new Map(query(`WITH RECURSIVE up(s, n) AS (
+      SELECT session_id, node_id FROM message_nodes WHERE ${fresh}
+      UNION SELECT session_id, chain_node_id FROM subagent_heads
+      UNION SELECT id, main_chain_id FROM sessions WHERE main_chain_id IS NOT NULL
+      UNION SELECT m.session_id, m.parent_node_id FROM up JOIN message_nodes m ON m.session_id = up.s AND m.node_id = up.n
+        WHERE m.parent_node_id IS NOT NULL
+    ) SELECT m.session_id AS s, m.node_id AS n, m.parent_node_id AS p,
+      CASE WHEN m.parent_node_id IS NULL AND json_valid(m.chat_message) THEN substr(json_extract(m.chat_message, '$.content'), 1, 90) END AS prompt
+    FROM up JOIN message_nodes m ON m.session_id = up.s AND m.node_id = up.n`).map(r => [key(r.s, r.n), r]));
+  const prompts = new Map();
+  const promptOf = (s, n) => {
+    const path = [];
+    let at = key(s, n), prompt = null;
+    for (let r; (r = parents.get(at)); at = key(s, r.p)) {
+      if (prompts.has(at)) { prompt = prompts.get(at); break; }
+      // Marked before its parent is known, so a broken cycle ends.
+      prompts.set(at, null);
+      path.push(at);
+      if (r.p === null) { prompt = r.prompt; break; }
+    }
+    for (const k of path) prompts.set(k, prompt);
+    return prompt;
+  };
+  const subs = new Set(heads.map(h => promptOf(h.s, h.n)));
+  for (const m of mains) subs.delete(promptOf(m.s, m.n));
+  subs.delete(null);
+  return (s, nodes) => String(nodes).split(',').some(n => subs.has(promptOf(s, n)));
+}
+
+// devin.json keeps the last row read, each reply of the days still shown by the hour, and older
+// days summed by session, model and subagent use. A day is closed once it is summed: a reply stored again
+// later is already in it.
+async function readDevin(file, stateDir, now) {
+  const stateFile = stateDir && path.join(stateDir, 'devin.json');
+  const stat = fs.statSync(file, { throwIfNoEntry: false });
+  if (!stat?.isFile() && !(stateFile && exists(stateFile))) return null;
+  const source = { agent: 'devin', where: 'host', box: null, files: stat?.isFile() ? 1 : 0, bytes: stat?.size ?? 0 };
+  const empty = () => ({ v: STATE_V, subagents: true, cursor: 0, closed: '', sessions: {}, recent: [] });
+  let kept = stateFile ? readState(stateFile, empty) : empty();
+  let recent = new Map(kept.recent.map(r => [r[0], r]));
+  const titles = new Map();
+  if (stat?.isFile()) {
+    try {
+      const { max, replies, isSub, sessions } = await querySqlite(file, query => devinRows(query, kept.subagents ? kept.cursor : 0));
+      // Saved before subagents were told apart: start over, now that the whole record was read.
+      if (!kept.subagents) { kept = empty(); recent = new Map(); }
+      const num = n => Number.isFinite(n) && n > 0 ? n : 0;
+      const dirs = new Map();
+      for (const s of sessions) {
+        dirs.set(s.id, s.dir);
+        if (typeof s.title === 'string' && s.title.trim()) titles.set(s.id, s.title.trim().slice(0, 200));
+      }
+      for (const r of replies) {
+        const id = String(r.id).replaceAll('-', '').slice(0, 16), ts = Date.parse(r.ts);
+        const tokens = [num(r.tin), num(r.tout), num(r.cr), num(r.cw)];
+        const sub = isSub(r.sid, r.nodes) ? 1 : 0;
+        if (recent.has(id)) recent.get(id)[8] ||= sub;
+        if (recent.has(id) || !Number.isFinite(ts) || !tokens.some(Boolean) || localParts(ts).d <= kept.closed) continue;
+        recent.set(id, [id, r.sid, ts, typeof r.model === 'string' && r.model ? r.model : 'unknown', ...tokens, sub]);
+        kept.sessions[r.sid] ??= { dir: null, days: [] };
+      }
+      for (const [id, s] of Object.entries(kept.sessions)) s.dir = dirs.get(id) || s.dir;
+      kept.cursor = max;
+      const close = dayShift(localParts(now).d, -HOURLY_DAYS);
+      if (close > kept.closed) {
+        kept.closed = close;
+        for (const [id, r] of recent) if (closeDevinReply(kept.sessions[r[1]], r, close)) recent.delete(id);
+      }
+      if (stateFile) {
+        kept.recent = [...recent.values()];
+        fs.mkdirSync(stateDir, { recursive: true });
+        writeAtomic(stateFile, kept);
+      }
+    } catch (e) {
+      source.error = firstLine(e.message);
+    }
+  }
+  const sessions = new Map(Object.entries(kept.sessions).map(([id, s]) => [id, { ...s, id, title: titles.get(id) ?? null, messages: [] }]));
+  for (const [, sid, ts, model, tin, out, cr, cw, sub] of recent.values()) sessions.get(sid)?.messages.push({ ts, model, sub: sub === 1, in: tin, out, cr, cw });
+  return { sessions: [...sessions.values()], source };
+}
+
+function closeDevinReply(s, [, , ts, model, tin, out, cr, cw, sub], close) {
+  const { d, h } = localParts(ts);
+  if (d > close) return false;
+  let row = s.days.find(x => x.d === d && x.model === model && x.sub === (sub === 1));
+  if (!row) s.days.push(row = { d, model, sub: sub === 1, n: 0, in: 0, out: 0, cr: 0, cw: 0, hours: {} });
+  row.n++;
+  row.in += tin; row.out += out; row.cr += cr; row.cw += cw;
+  row.hours[h] = (row.hours[h] ?? 0) + 1;
+  s.first = Math.min(s.first ?? ts, ts);
+  s.last = Math.max(s.last ?? ts, ts);
+  return true;
 }
 
 // ---------------------------------------------------------------- dev containers, through docker
@@ -2160,7 +2388,7 @@ function copilotReading(points, now, stateDir = null) {
   return { at: q.ts, cacheKey: q.cacheKey, unlimited: q.unlimited, resets: q.resets, start: q.resets === null ? null : monthBefore(q.resets), pct, entitlement: q.entitlement, ...(q.free && { free: q.free }) };
 }
 
-function finish(col, sources, home, now, evals = null, cpCache = [], openCode = new Map(), agy = []) {
+function finish(col, sources, home, now, evals = null, cpCache = [], openCode = new Map(), agy = [], devin = []) {
   const today = localParts(now).d;
   const hourlyFrom = dayShift(today, -(HOURLY_DAYS - 1));
   const wt = herdrWorktrees(home);
@@ -2311,6 +2539,14 @@ function finish(col, sources, home, now, evals = null, cpCache = [], openCode = 
   const readAt = new Map(); // base -> the folder it was read at
   const unmapped = { rows: new Set(), sessions: new Set() };
   const from = (base, raw) => { if (base.where === 'host' && raw !== base.project) readAt.set(base, raw); return base; };
+  const addPunch = (d, dow, h, n, cost) => {
+    if (d < punchFrom || d > today) return;
+    const k = dow * 24 + h;
+    let p = punch.get(k);
+    if (!p) { p = { dow, h, cost: 0, n: 0 }; punch.set(k, p); }
+    p.n += n;
+    if (cost !== null) p.cost += cost;
+  };
   const add = (base, m, cost, sessionId, sessionBase = base, agySession) => {
     const { d, h, dow } = localParts(m.ts);
     if (m.ts > now - RECENT_MS && m.ts <= now + RECENT_SHORT_MS) {
@@ -2327,13 +2563,7 @@ function finish(col, sources, home, now, evals = null, cpCache = [], openCode = 
       if (n > 0 && m.ts > x.last) x.last = m.ts;
     }
     if (firstDay === null || d < firstDay) firstDay = d; // the days before it have no record at all
-    if (d >= punchFrom && d <= today) {
-      const k = dow * 24 + h;
-      let p = punch.get(k);
-      if (!p) { p = { dow, h, cost: 0, n: 0 }; punch.set(k, p); }
-      p.n += m.count ?? 1;
-      if (cost !== null) p.cost += cost;
-    }
+    addPunch(d, dow, h, m.count ?? 1, cost);
     // Daily totals replace rows and sessions only. Each surviving step
     // still contributes activity at its original time.
     if (agySession?.days && (d < hourlyFrom || agySession.savedDays?.has(agyDayKey({ d, model: m.model })))) return;
@@ -2521,6 +2751,36 @@ function finish(col, sources, home, now, evals = null, cpCache = [], openCode = 
     }
     tops.push({ ...base, title: s.title, sessionId: s.id, first, last, n: steps.size, tok, cost: null,
       model: dominantModel(use), sub: s.sub ? 1 : 0, models: useOut(use) });
+  }
+
+  // Its own mapper, for the same reason as Agy's.
+  const devinDirs = devin.filter(s => s.dir).map(s => ({ path: s.dir, where: 'host' }));
+  const mapDevin = devinDirs.length ? projectMapper([...raws, ...devinDirs], wt) : mapProject;
+  for (const s of devin) {
+    const base = { agent: 'devin', where: 'host', box: null, project: mapDevin(s.dir || '/') };
+    const use = new Map();
+    let first = s.first ?? Infinity, last = s.last ?? -Infinity, n = 0, tok = 0, subTok = 0;
+    for (const { hours, ...row } of s.days) {
+      addRow(base, { ...row, count: row.n }, null, s.id, base, row.d, null);
+      const { dow } = localParts(new Date(row.d + 'T12:00').getTime());
+      for (const [h, count] of Object.entries(hours)) addPunch(row.d, dow, Number(h), count, null);
+      if (firstDay === null || row.d < firstDay) firstDay = row.d;
+      used(use, row, null);
+      n += row.n;
+      tok += tokSum(row);
+      if (row.sub) subTok += tokSum(row);
+    }
+    for (const m of s.messages) {
+      add(base, m, null, s.id);
+      used(use, m, null);
+      first = Math.min(first, m.ts);
+      last = Math.max(last, m.ts);
+      n++;
+      tok += tokSum(m);
+      if (m.sub) subTok += tokSum(m);
+    }
+    if (n) tops.push({ ...base, title: s.title, sessionId: s.id, first, last, n, tok, cost: null,
+      model: dominantModel(use), sub: Math.round(subTok / tok * 1e4) / 1e4, models: useOut(use) });
   }
 
   // A reply counts in its own folder. Its daily session counts in the root's folder at that
@@ -3037,11 +3297,15 @@ function agyHistory(l, reading, now) {
   if (l.agySamples) for (const k of Object.keys(l.agySamples)) if (!weeks[k] || Number(k) <= now) delete l.agySamples[k];
 }
 
-function extraWeeks(l, agy, quotas, now) {
-  if (!agy && !quotas.length) return false;
-  const snapshot = () => JSON.stringify([l.agyWeeks, l.agySamples, l.agyBuckets, l.quotaHistory]);
+function extraWeeks(l, agy, quotas, now, devin = null) {
+  if (!agy && !devin && !quotas.length) return false;
+  const snapshot = () => JSON.stringify([l.agyWeeks, l.agySamples, l.agyBuckets, l.quotaHistory, l.devin]);
   const before = snapshot();
   if (agy) agyHistory(l, agy, now);
+  if (devin) {
+    const { weeks, samples } = l.devin ??= { weeks: {}, samples: {} };
+    sampledWeek(weeks, samples, devin, now);
+  }
   if (quotas.length) {
     const store = l.quotaHistory ??= {};
     for (const q of quotas) {
@@ -3058,7 +3322,7 @@ function extraWeeks(l, agy, quotas, now) {
 
 const limitsState = (l) => ({
   v: STATE_V, claudeWeeks: l.claudeWeeks ?? {}, claudeChecks: l.claudeChecks ?? {}, codexWeeks: l.codexWeeks ?? {},
-  agyWeeks: l.agyWeeks, agySamples: l.agySamples, agyBuckets: l.agyBuckets, quotaHistory: l.quotaHistory,
+  agyWeeks: l.agyWeeks, agySamples: l.agySamples, agyBuckets: l.agyBuckets, quotaHistory: l.quotaHistory, devin: l.devin,
 });
 
 function sleep(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); }
@@ -3115,7 +3379,7 @@ function readState(file, empty) {
 // for the days it can still read) is put right again and nothing is counted twice.
 // → whether anything changed.
 function remapHistory(h, res) {
-  const made = new Set(res.rows.filter((r) => r.where === 'host' && r.agent !== 'agy').map((r) => r.project)); // a container's project is its label, not mapped
+  const made = new Set(res.rows.filter((r) => r.where === 'host' && !OWN_HISTORY.has(r.agent)).map((r) => r.project)); // a container's project is its label, not mapped
   const to = (r) => (r.where === 'host' && typeof r.project === 'string' && WIN_PATH.test(r.project) && !made.has(r.project) ? res.mapProject(r.project) : r.project);
   const box = (r) => (r.where === 'container' && typeof r.box === 'string' && WIN_PATH.test(r.box) ? baseName(r.box) : r.box);
   const lists = [h.rows, h.sessions].map((l) => (Array.isArray(l) ? l : []));
@@ -3145,11 +3409,11 @@ function remapHistory(h, res) {
 const bigger = (a, b) => a.n > b.n || (a.n === b.n && a.in + a.out + a.cr + a.cw > b.in + b.out + b.cr + b.cw);
 
 // Merges settled days into history and returns rows and sessions to show.
-function history(stateDir, res, limits, codex, now, copilot, agy, localQuotas) {
+function history(stateDir, res, limits, codex, now, copilot, agy, localQuotas, devin) {
   const settled = dayShift(res.today, -SETTLED_DAYS);
   const daily = new Map();
   for (const r of res.rows) {
-    if (r.agent === 'agy' || r.d > settled) continue;
+    if (OWN_HISTORY.has(r.agent) || r.d > settled) continue;
     const k = rowKey(r, false);
     let d = daily.get(k);
     if (!d) { d = { ...r, h: null, n: 0, in: 0, out: 0, cr: 0, cw: 0, cost: null, pr: undefined, aiu: undefined }; daily.set(k, d); }
@@ -3157,7 +3421,7 @@ function history(stateDir, res, limits, codex, now, copilot, agy, localQuotas) {
     if (r.cost !== null) d.cost = round6((d.cost ?? 0) + r.cost);
     charge(d, r);
   }
-  const sess = res.sessions.filter((s) => s.agent !== 'agy' && s.d <= settled);
+  const sess = res.sessions.filter((s) => !OWN_HISTORY.has(s.agent) && s.d <= settled);
 
   let rowsOut = null;
   let sessOut = null;
@@ -3176,13 +3440,13 @@ function history(stateDir, res, limits, codex, now, copilot, agy, localQuotas) {
     for (const s of sess) { const k = sessKey(s); const o = hs.get(k); if (!o || s.n > o.n) { hs.set(k, s); changed = true; } }
     if (changed) writeAtomic(hfile, { v: STATE_V, paths: PATHS_V, rows: [...hr.values()], sessions: [...hs.values()] });
 
-    // Agy has already reconciled its own history by conversation. Fold in any
+    // Agy and Devin have already reconciled their own history by conversation. Fold in any
     // old aggregate-only records for display without persisting a second copy.
-    for (const r of res.rows) if (r.agent === 'agy' && r.d < res.hourlyFrom) {
+    for (const r of res.rows) if (OWN_HISTORY.has(r.agent) && r.d < res.hourlyFrom) {
       const k = rowKey(r, false);
       if (!hr.has(k) || bigger(r, hr.get(k))) hr.set(k, r);
     }
-    for (const s of res.sessions) if (s.agent === 'agy' && s.d < res.hourlyFrom) {
+    for (const s of res.sessions) if (OWN_HISTORY.has(s.agent) && s.d < res.hourlyFrom) {
       const k = sessKey(s);
       if (!hs.has(k) || s.n > hs.get(k).n) hs.set(k, s);
     }
@@ -3221,7 +3485,7 @@ function history(stateDir, res, limits, codex, now, copilot, agy, localQuotas) {
     }
     l.codexWeeks = xweeks;
     const { quotas = [], quotasAt = now } = localQuotas();
-    if (extraWeeks(l, agy, quotas, quotasAt)) lchanged = true;
+    if (extraWeeks(l, agy, quotas, quotasAt, devin)) lchanged = true;
     if (lchanged || ((key !== null || xkey !== null) && !exists(lfile))) writeAtomic(lfile, limitsState(l));
 
     // Copilot: each month's trail, by its reset, in copilot.json.
@@ -3287,7 +3551,7 @@ function cmp(a, b) {
   return 0;
 }
 
-const HELP = `usage: node collect.mjs [--home <dir>] [--state <dir> | --no-state] [--no-rg] [--now <ms>] [--no-devcontainers] [--no-claude] [--no-codex] [--no-copilot] [--no-opencode] [--no-agy] [--no-quotas] [--docker-timeout <ms>] [--pretty] [--limits | --agy-limits] [--agy-quota-network] [--copilot-quota-network] [--codex-quota-network]\n`;
+const HELP = `usage: node collect.mjs [--home <dir>] [--state <dir> | --no-state] [--no-rg] [--now <ms>] [--no-devcontainers] [--no-claude] [--no-codex] [--no-copilot] [--no-opencode] [--no-agy] [--no-devin] [--no-quotas] [--docker-timeout <ms>] [--pretty] [--limits | --agy-limits] [--agy-quota-network] [--copilot-quota-network] [--codex-quota-network] [--devin-quota-network]\n`;
 
 async function main(argv) {
   const t0 = Date.now();
@@ -3313,27 +3577,33 @@ async function main(argv) {
     }
     return imports;
   };
-  const [agyLim, freshCopilot, codexCheck] = await Promise.all([
+  const devinPolled = on('devin') && opt.devinQuotaNetwork && !opt.agyLimits;
+  const [agyLim, freshCopilot, codexCheck, devinRan] = await Promise.all([
     on('agy') && opt.agyQuotaNetwork && !opt.limits ? agyLimits(home, now, customHome) : null,
     on('copilot') && opt.copilotQuotaNetwork && !opt.agyLimits ? refreshCopilotQuota(home, customHome, opt.now) : null,
     on('codex') && opt.codexQuotaNetwork && !opt.agyLimits ? refreshCodexQuota(home, customHome, opt.now) : null,
+    devinPolled ? refreshDevin(home, customHome) : null,
   ]);
+  const devinAt = devinPaths(home, !customHome);
+  const devinLim = on('devin') && !opt.agyLimits ? devinLimits(devinAt.cache, opt.now ?? Date.now()) : null;
   const readCache = on('copilot') && !opt.agyLimits;
   const cacheAt = readCache ? opt.now ?? Date.now() : undefined;
   const cpCache = readCache ? readCopilotCache(copilotCacheFile(home, !customHome)) : [];
-  const online = { ...codexCheck, ...(freshCopilot && { copilotOnline: freshCopilot }) };
+  // The command can succeed offline. Only a status saved since it started is a check.
+  const devinOnline = devinRan && devinLim?.at >= now - 1000 ? { at: devinLim.at } : null;
+  const online = { ...codexCheck, ...(freshCopilot && { copilotOnline: freshCopilot }), ...(devinOnline && { devinOnline }) };
   if (opt.limits || opt.agyLimits) {
     const limits = on('claude') && !opt.agyLimits ? claudeLimits(home) : null;
-    if (stateDir && (limits || agyLim || (quotaDir && exists(quotaDir)))) {
+    if (stateDir && (limits || agyLim || devinLim || (quotaDir && exists(quotaDir)))) {
       try {
         fs.mkdirSync(stateDir, { recursive: true });
         withLock(stateDir, () => {
           const { quotas = [], quotasAt = now } = localQuotas();
-          if (!limits && !agyLim && !quotas.length) return;
+          if (!limits && !agyLim && !devinLim && !quotas.length) return;
           const lfile = path.join(stateDir, 'limits.json');
           const l = readState(lfile, () => ({ v: STATE_V, claudeWeeks: {}, codexWeeks: {} }));
           const claude = limits && claudeWeek(l, limits);
-          if (extraWeeks(l, agyLim, quotas, quotasAt) || claude?.changed || (limits && claude.key !== null && !exists(lfile))) {
+          if (extraWeeks(l, agyLim, quotas, quotasAt, devinLim) || claude?.changed || (limits && claude.key !== null && !exists(lfile))) {
             writeAtomic(lfile, limitsState(l));
           }
         });
@@ -3342,7 +3612,7 @@ async function main(argv) {
       }
     }
     if (limits) delete limits.obs;
-    const readings = opt.agyLimits ? { agy: agyLim } : { claude: limits, copilot: copilotReading(cpCache, now, stateDir), ...online };
+    const readings = opt.agyLimits ? { agy: agyLim } : { claude: limits, copilot: copilotReading(cpCache, now, stateDir), devin: devinLim, ...online };
     process.stdout.write(JSON.stringify({ v: V, at: now, cacheAt, limits: readings, ...localQuotas() }, null, opt.pretty ? 1 : 0) + '\n');
     return;
   }
@@ -3386,8 +3656,9 @@ async function main(argv) {
 
   const openCode = on('opencode') ? await readOpenCode(openCodeFile(home, !opt.home)) : null;
   const agy = on('agy') ? await readAgy(home, stateDir, now) : null;
+  const devin = on('devin') ? await readDevin(devinAt.db, stateDir, now) : null;
   const res = finish(col, sources, home, now, on('claude') ? (folders) => readEvals(folders, stateDir) : null,
-    cpCache, openCode?.sessions, agy?.transcripts);
+    cpCache, openCode?.sessions, agy?.transcripts, devin?.sessions);
   const limits = on('claude') ? claudeLimits(home) : null;
   const codex = res.codexLimits;
   if (codex) codex.weeks = earlierCodexWeeks(Object.fromEntries(res.codexWindows.slice(-TRAIL_WEEKS).map((w) => [String(w.resets), w.trail])), codex.week ? String(res.codexWindows.find((w) => w.current).resets) : null);
@@ -3406,7 +3677,7 @@ async function main(argv) {
   let sessions = res.sessions;
   let seen = res.seen;
   if (stateDir) {
-    try { ({ rows, sessions } = history(stateDir, res, limits, codex, now, copilot, agyLim, localQuotas)); } catch (e) {
+    try { ({ rows, sessions } = history(stateDir, res, limits, codex, now, copilot, agyLim, localQuotas, devinLim)); } catch (e) {
       process.stderr.write(`collect: history not kept: ${e.message}\n`);
     }
     if (copilot && copilot.at === null && !copilot.months.length) copilot = null;
@@ -3445,14 +3716,15 @@ async function main(argv) {
     took: {
       ms: Date.now() - t0,
       via: useRg ? 'rg' : 'node',
-      files: sources.reduce((a, s) => a + s.files.length, openCode?.source.files ?? 0) + (agy?.source.files ?? 0),
-      bytes: sources.reduce((a, s) => a + s.bytes, openCode?.source.bytes ?? 0) + (agy?.source.bytes ?? 0),
+      files: sources.reduce((a, s) => a + s.files.length, openCode?.source.files ?? 0) + (agy?.source.files ?? 0) + (devin?.source.files ?? 0),
+      bytes: sources.reduce((a, s) => a + s.bytes, openCode?.source.bytes ?? 0) + (agy?.source.bytes ?? 0) + (devin?.source.bytes ?? 0),
       lines: col.lines,
       bad: col.bad,
       sources: [
         ...sources.filter((s) => s.files.length).map((s) => ({ agent: s.agent, where: s.where, box: s.box, files: s.files.length, bytes: s.bytes, ...(s.via ? { via: s.via } : {}) })),
         ...(openCode ? [openCode.source] : []),
         ...(agy ? [agy.source] : []),
+        ...(devin ? [devin.source] : []),
         ...(dk?.entries ?? []),
       ],
       // "ok", "absent" (no docker on PATH), "timeout", or the first line of docker's error
@@ -3460,7 +3732,7 @@ async function main(argv) {
       ...(res.evals ? { evals: res.evals } : {}),
     },
     cacheAt,
-    limits: { claude: limits, codex, ...(copilot ? { copilot } : {}), ...(agyLim ? { agy: agyLim } : {}), ...online },
+    limits: { claude: limits, codex, ...(copilot ? { copilot } : {}), ...(agyLim ? { agy: agyLim } : {}), ...(devinLim ? { devin: devinLim } : {}), ...online },
     ...localQuotas(),
     ...(opt.quotas && on('claude') && isDir(path.join(home, '.claude', 'projects')) && { claudeInstalled: true }),
     rows,

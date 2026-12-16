@@ -42,7 +42,7 @@ import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { layoutOptions, notify, exec, readTextFile, writeTextFile, home, appHome, checking, machines, spaces, panes, agents, theme, settings, shared, setShared, run, props, nextCommand, openOverlay, closeOverlay, window as app } from "herdr";
 import { prepare, importedViews, onlineViews, windowDigest, digestRows, weekView, rangeView, yearView, burning, tokens, weekSpan, RANGES, WEEKDAYS, MONTHS, SCRATCH_KEY, EVAL_BOX, YEAR_WEEKS, COLORS, TOP, shiftDay } from "./reduce.js";
 import { HOUR_MS, localMidnight, nextLocalMidnight, usableStart, WEEK_MS, evenAt, MONTH_MAX_DAYS } from "./pace.js";
-import { verdict, limitBlock, paceWords, levelColor, dayWord, clock, dur, dryAt, byDanger, widgetRows, shortWhen as whenShort } from "./limits.js";
+import { verdict, limitBlock, paceWords, levelColor, dayWord, clock, dur, shortWindow, dryAt, byDanger, widgetRows, shortWhen as whenShort } from "./limits.js";
 import { agentIcon } from "./usage-icon.js";
 import Glance, { publishLimits, DASHBOARD_LIMITS } from "./glance.js";
 import * as alias from "./alias.js";
@@ -270,10 +270,12 @@ function startCollection(cx, view) {
     const agy = prefs.online && on.includes("agy") && beginCheck(shared, setShared, "agy", machine);
     const copilot = prefs.copilotOnline && on.includes("copilot") && beginCheck(shared, setShared, "copilot", machine);
     const codex = prefs.codexOnline && beginCodexCheck(shared, setShared, machine);
-    if (agy || copilot || codex) checks.set(machine, limits => {
+    const devin = prefs.devinOnline && on.includes("devin") && beginCheck(shared, setShared, "devin", machine);
+    if (agy || copilot || codex || devin) checks.set(machine, limits => {
       if (codex) codex(limits);
       if (agy) agy(limits?.agy);
       if (copilot) copilot(limits?.copilotOnline);
+      if (devin) devin(limits?.devinOnline);
     });
   };
   const pending = new Set([null]);
@@ -1079,7 +1081,7 @@ export default class Usage extends View {
       const ms = fh.windowMs ?? 5 * HOUR_MS;
       const forecastAt = w.shortForecastAt ?? now;
       const b = limitBlock(fh.pct, fh.resets, ms, forecastAt);
-      const label = ms === 5 * HOUR_MS ? "5 hours" : dur(ms);
+      const label = ms === 5 * HOUR_MS ? "5 hours" : shortWindow(ms);
       if (b) rulers.push({ id: `${agent}-short`, agent, week: false, name: `${displayName(agent)} ${label}`, plan: null, block: b, forecastAt, windowMs: ms });
     }
     // Only the five-hour ruler can already be present through a linked import.
@@ -1413,9 +1415,11 @@ export default class Usage extends View {
       const span = end - start;
       const at = (ms) => (ms - start) / span * W;
       const nowH = Math.floor(now / HOUR_MS) * HOUR_MS;
+      // A day's hours are too close together to name each one.
+      const step = [1, 2, 3, 4, 6].find((n) => at(start + n * HOUR_MS) >= 40) ?? 12;
       for (let h = Math.ceil(start / HOUR_MS) * HOUR_MS; h < end; h += HOUR_MS) {
         el.child(div().absolute().left(at(h)).top(0).w(1).h(4).bg(t.border));
-        if (at(Math.min(h + HOUR_MS, end)) - at(h) >= 40) el.child(div().absolute().left(at(h) + 4).top(1).text_size(LABEL - 1).font_family(MONO).text_color(h === nowH ? t.foreground : t.dim).child(clock(h)));
+        if (new Date(h).getHours() % step === 0 && at(Math.min(h + step * HOUR_MS, end)) - at(h) >= 40) el.child(div().absolute().left(at(h) + 4).top(1).text_size(LABEL - 1).font_family(MONO).text_color(h === nowH ? t.foreground : t.dim).child(clock(h)));
       }
     }
     return el;
@@ -1981,7 +1985,7 @@ export default class Usage extends View {
         const day = d === today ? "today" : d === yesterday ? "yesterday" : now - s.last < 6 * 86_400_000 ? short(s.last) : date(s.last);
         const bits = [this.name(s.p), day];
         if (s.sub > 0.5) bits.push("mostly subagents");
-        const title = s.title ? (this.hidden() ? alias.title(s.title) : s.title) : (s.from ?? s.agent) === "codex" ? "Codex session" : (s.from ?? s.agent) === "agy" ? "Agy session" : "Untitled session";
+        const title = s.title ? (this.hidden() ? alias.title(s.title) : s.title) : (s.from ?? s.agent) === "codex" ? "Codex session" : (s.from ?? s.agent) === "agy" ? "Agy session" : (s.from ?? s.agent) === "devin" ? "Devin session" : "Untitled session";
         el.child(v_flex().flex_none().h(SESSION_H).when(i > 0, (d) => d.mt(SESSION_GAP))
           .child(h_flex().gap(8).items_center().text_size(BODY).line_height(1.3)
             .child(div().flex_1().min_w(0).truncate().child(title))
@@ -2550,7 +2554,7 @@ export default class Usage extends View {
     if (!matching && (this.snap || shared(DASHBOARD_LIMITS))) {
       const limits = shared(DASHBOARD_LIMITS) ?? {};
       const value = id => enabled.includes(id) ? limits[id] : null;
-      const rows = widgetRows(value("claude"), value("codex"), Date.now(), value("copilot"), value("agy"), limits.quotas, prefs, enabled.includes("copilot") ? limits.online : []);
+      const rows = widgetRows(value("claude"), value("codex"), Date.now(), value("copilot"), value("agy"), limits.quotas, prefs, enabled.includes("copilot") ? limits.online : [], value("devin"));
       const list = v_flex().px(PAD).py(10);
       for (const row of rows) {
         list.child(this.quotaRow(t, row.agent, row.reset ? row.words : `${row.pct}%`));

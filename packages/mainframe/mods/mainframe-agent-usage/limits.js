@@ -49,6 +49,9 @@ export function dur(ms) {
   return d > 0 ? (h % 24 ? `${d}d ${h % 24}h` : `${d}d`) : `${h}h`;
 }
 
+// A short window's name after its agent's: "Devin day", "Claude 5h".
+export const shortWindow = (ms) => (ms === DAY_MS ? "day" : dur(ms));
+
 // A run-out time moves by many minutes between readings: it is said to the half hour.
 export const HALF_HOUR = 30 * 60_000;
 export function dryAt(ms) { return Math.round(ms / HALF_HOUR) * HALF_HOUR; }
@@ -161,7 +164,8 @@ export function limitBlock(pct, resets, windowMs, now) {
   if (pct == null || !resets || resets <= now) return null;
   const start = resets - windowMs;
   let even, p;
-  if (windowMs >= DAY_MS) {
+  // One day goes by the clock: pace.js counts a first usable day as a whole one.
+  if (windowMs > DAY_MS) {
     const days = daysOf(windowMs);
     const total = usableMsBetween(start, resets, days);
     even = total > 0 ? 100 * usableMsBetween(start, Math.min(now, resets), days) / total : 0;
@@ -251,14 +255,14 @@ export function short(b, now) {
 
 // Turn the lightweight polls into the same subscription inputs as the panel. Keep the
 // native readings separate so changing a link never replaces an agent's own reading.
-export function widgetRows(claude, codex, now, copilot = null, agy = null, quotas = [], prefs, online = []) {
-  return subscriptionRows(pollReadings(claude, codex, now, copilot, agy, quotas, prefs, online), now);
+export function widgetRows(claude, codex, now, copilot = null, agy = null, quotas = [], prefs, online = [], devin = null) {
+  return subscriptionRows(pollReadings(claude, codex, now, copilot, agy, quotas, prefs, online, devin), now);
 }
 
 // Both views use the same live windows, pace and stale-reading rules. The
 // sidebar picks one per subscription. The compact list keeps all of them.
-export function limitRows(claude, codex, now, copilot = null, agy = null, quotas = [], prefs, online = []) {
-  return subscriptionRows(pollReadings(claude, codex, now, copilot, agy, quotas, prefs, online), now, true);
+export function limitRows(claude, codex, now, copilot = null, agy = null, quotas = [], prefs, online = [], devin = null) {
+  return subscriptionRows(pollReadings(claude, codex, now, copilot, agy, quotas, prefs, online, devin), now, true);
 }
 
 function subscriptionRows(subscriptions, now, all = false) {
@@ -295,7 +299,7 @@ function subscriptionRows(subscriptions, now, all = false) {
     for (const s of q.shorts ?? []) add(q.id, `${q.name} ${dur(s.windowMs)}`, s, s.windowMs, s.at ?? q.at);
     if (q.fiveHour) {
       const ms = q.fiveHour.windowMs ?? 5 * HOUR_MS;
-      add(q.id, `${q.name} ${dur(ms)}`, q.fiveHour, ms, q.shortAt ?? q.at, q.shortSource ?? q.source);
+      add(q.id, `${q.name} ${shortWindow(ms)}`, q.fiveHour, ms, q.shortAt ?? q.at, q.shortSource ?? q.source);
     }
   }
   const ranked = blocks.slice().sort((a, b) => b.rank - a.rank || b.priority - a.priority);

@@ -36,7 +36,10 @@ One layout (`layouts/mainframe.json`) and 19 mods under `mods/`, all `mainframe-
 
 - `mainframe-spaces-sidebar`, `mainframe-side-names` — the sidebar and its top/foot chrome
 - `mainframe-machine-stats` — the collector (0 px headless block in the sidebar column)
-- `mainframe-agent-usage` — widget + dialog + settings canonical copies
+- `mainframe-agent-usage` — widget + dialog + settings canonical copies. Devin CLI is a Mainframe addition beside upstream's agents:
+  - Limits: the day and week quota in the account status Devin saves when a session starts. By default no command runs and nothing goes online, so the reading is as old as the last session start. An unexpected format gives no reading. The optional online check runs `devin list --process-model in-process`; never drop that flag, because the default starts or replaces the background daemon and cuts off open sessions.
+  - Usage: requests and tokens from Devin's `sessions.db`, opened read-only. Devin records no cost, so none is shown. The first scan reads the whole database; later scans read only new rows, with state in `devin.json`.
+  - Sub-agent use: each agent's conversation is its own tree. A tree whose system prompt opens like one in `subagent_heads` is a sub-agent's, which also covers trees Devin no longer lists.
 - `mainframe-mark-agents-unread` — the agents list with unread flags
 - `mainframe-tabs-names`, `mainframe-pane-menu`, `mainframe-hide-names`, `mainframe-toast-names` — tab bar, terminal menu, status line, notifications
 - `mainframe-file-explorer`, `mainframe-project-search`, `mainframe-git-panel`, `mainframe-git-diff` — the panel trio + diff pane

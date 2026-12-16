@@ -25,7 +25,8 @@ collision, and upstream improvements are ported forward deliberately (see
   per machine, spaces grouped under them, dropped machines keep their rows dimmed with
   a pulsing SIGNAL LOST badge
 - **Agent Usage** — subscription limits, token pace and weekly forecast, in the sidebar
-  and as a full dialog (`cmd-shift-u`)
+  and as a full dialog (`cmd-shift-u`), for Claude Code, Codex, Copilot, OpenCode,
+  Antigravity and Devin
 - **Files / Search / Git** — explorer with icons and undo, project-wide search and
   replace (`cmd-shift-f`), commit graph panel with side-by-side diffs
 - **Quick Actions** — saved project commands (`alt-q`); starts empty, yours to fill

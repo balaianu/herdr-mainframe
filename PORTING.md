@@ -11,7 +11,7 @@ https://github.com/stefanoginella/herdr-powertools).
 |---|---|---|---|
 | mainframe-spaces-sidebar | packages/spaces-sidebar | heavy fork | structure/typography/geometry rewrite; NODE rows, SIGNAL LOST badges |
 | mainframe-machine-stats | packages/machine-stats | light fork | stats-row.js display edits only — MUST stay in sync with sidebar copy |
-| mainframe-agent-usage | packages/agent-usage | medium fork | visual + settings wiring; usage panel copies are canonical HERE |
+| mainframe-agent-usage | packages/agent-usage | medium fork | visual + settings wiring; Devin CLI agent (collector, registry, daily window, `devin.svg`, `devin.test.mjs`) is ours, carry it across upstream ports; usage panel copies are canonical HERE |
 | mainframe-file-explorer | packages/file-explorer | medium fork | visual |
 | mainframe-git-diff | packages/git-diff | light fork | visual |
 | mainframe-git-panel | packages/git-panel | medium fork | visual |
