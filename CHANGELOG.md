@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## v0.2.0
+
+- Preview image refreshed: the showcase now shows the glyphs, the ticker and the git panel
 - Windows: Devin usage and the barcode readout work natively
 - Pane power-on scan, a morph between agent states, and a word about the hour in the barcode readout
 - Small touches: all-quiet sweep, new-peak flash, night-shift stamp and a local machine readout behind the barcode
