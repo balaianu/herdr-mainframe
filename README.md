@@ -65,6 +65,12 @@ python3 ~/dev/herdr-mainframe/docs/post-install.py
 
 Then `ctrl-shift-l` or `layout.switch` to **mainframe**.
 
+## Claude Code limits
+
+The usage widget reads Claude Code's limits from a small cache that a status line helper writes, so Claude Code needs that `statusLine` entry. In Herdr, open Mainframe Settings → Agent Usage → Subscriptions → Claude Code, copy the JSON and merge its `statusLine` entry into `~/.claude/settings.json`. If you already have a status line, choose **Custom statusline** there to keep your display.
+
+Coming from Power Tools, or wrapping the helper in your own script, check the path: it is now `mods/mainframe-agent-usage/claude-statusline.mjs`. A script that skips a missing helper fails without an error, and the widget keeps showing old figures.
+
 ## Optional: honest power readings on Linux
 
 CPU power counters are root-only by default. One udev rule makes them readable
