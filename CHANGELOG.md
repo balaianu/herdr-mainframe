@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.3.1
+
+- The mainframe knows its own version: in the barcode-click readout and the Mainframe Settings footer
 
 ## v0.3.0
 
