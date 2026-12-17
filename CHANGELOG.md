@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v0.3.0
+
+- Now Playing: an MPRIS strip in the status row — transport, volume, art, player switching — whatever plays, browsers included (Linux)
+- The deck: a retro music player — YouTube, Spotify links, local files, real Winamp skins from the built-in store; minimise keeps the music, the strip reopens it
+- Files media bar: audio in the panel, video in the system player, images in the viewer — playback only ever on explicit double-click or Enter
+
 ## v0.2.0
 
 - Preview image refreshed: the showcase now shows the glyphs, the ticker and the git panel
