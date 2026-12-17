@@ -47,7 +47,7 @@ Requires Herdr app **0.1.21+** (the mods are built against its API) and
 [herdr-pkg](https://github.com/manastalukdar/herdr-pkg) (`pkg.py` below). Node.js 22.13+ must be on the app's `PATH` for usage tracking and the
 activity ticker.
 The media features are Linux-first: the now-playing strip is Linux-only (MPRIS),
-and the player needs `mpv` plus `yt-dlp` (prefer the `~/.local/bin` binary — distro
+and the player needs `mpv` plus `yt-dlp`, with `mpv-mpris` to show up in the now-playing strip (prefer the `~/.local/bin` binary — distro
 packages go stale and YouTube breaks); the Files media bar uses `ffplay`/`ffmpeg`.
 All are manual installs — Mainframe Settings → Features → Media player shows what is
 present and what is missing, and the player degrades softly without them. macOS is

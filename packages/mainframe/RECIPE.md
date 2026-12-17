@@ -74,7 +74,7 @@ Shared state channels are namespaced `mainframe-<mod>.*` with deliberate excepti
 - The usage settings panels are edited ONLY in `mainframe-agent-usage` and copied to `mainframe-settings` — editing the settings copy directly is silently overwritten
 - Power on Linux reads RAPL `/sys/class/powercap/intel-rapl:0/energy_uj`, root-only by default — without the udev rule in README the figure is GPU-only watts
 - Key contexts use `mod == mainframe-X` expressions — renaming anything again must catch those, not just quoted strings
-- Media dependencies are manual installs: `mpv` and `yt-dlp` for the player (prefer the yt-dlp binary in `~/.local/bin` — distro packages go stale and YouTube 403s), `ffplay`/`ffmpeg` for the Files media bar, optional `spotify_player` for the Spotify Premium tier (`cargo install spotify_player --locked`; on Debian/Ubuntu needs `libasound2-dev libdbus-1-dev cmake` first; login requires your own Spotify developer app with redirect URI exactly `http://127.0.0.1:8989/login` — and Premium). Windows is unsupported for the media mods (mpv IPC uses unix sockets); macOS is probable but untested
+- Media dependencies are manual installs: `mpv`, `mpv-mpris` (Linux; without it the player is missing from the Now Playing strip and the system media keys) and `yt-dlp` for the player (prefer the yt-dlp binary in `~/.local/bin` — distro packages go stale and YouTube 403s), `ffplay`/`ffmpeg` for the Files media bar, optional `spotify_player` for the Spotify Premium tier (`cargo install spotify_player --locked`; on Debian/Ubuntu needs `libasound2-dev libdbus-1-dev cmake` first; login requires your own Spotify developer app with redirect URI exactly `http://127.0.0.1:8989/login` — and Premium). Windows is unsupported for the media mods (mpv IPC uses unix sockets); macOS is probable but untested
 - The yt-dlp binary at `~/.local/bin/yt-dlp` self-updates (`yt-dlp -U`); YouTube breakage is almost always a stale yt-dlp
 - The quick-actions tab-position patch is deliberate; porting upstream quick-actions changes must not lose it
 
@@ -86,5 +86,5 @@ Shared state channels are namespaced `mainframe-<mod>.*` with deliberate excepti
 - The sidebar shows NODE rows with live stats for the local machine within 10 seconds
 - Mainframe Settings → Features shows Machine stats with a working toggle, not "Not installed"
 - `alt-q` opens the quick actions picker, `cmd-shift-f` toggles project search
-- Mainframe Settings → Features → Media player lists mpv/yt-dlp/spotify_player with truthful status
+- Mainframe Settings → Features → Media player lists mpv/mpv-mpris/yt-dlp/spotify_player with truthful status
 - `cmd-shift-m` opens the player; `ctrl-cmd-m` the now-playing overlay (Linux)

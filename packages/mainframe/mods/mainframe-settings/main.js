@@ -243,11 +243,12 @@ export default class PowerToolsSettings extends View {
   // here are information, not enforcement.
   findMediaDeps(cx) {
     cx.spawn(async cx => {
-      const r = await exec("sh", ["-c", "command -v mpv >/dev/null && echo mpv-ok; { [ -x \"$HOME/.local/bin/yt-dlp\" ] || command -v yt-dlp >/dev/null; } && echo ytdlp-ok; command -v spotify_player >/dev/null && echo sp-ok"]).catch(() => null);
+      const r = await exec("sh", ["-c", "command -v mpv >/dev/null && echo mpv-ok; { [ -x \"$HOME/.local/bin/yt-dlp\" ] || command -v yt-dlp >/dev/null; } && echo ytdlp-ok; command -v spotify_player >/dev/null && echo sp-ok; for d in /etc/mpv /usr/local/etc/mpv \"${XDG_CONFIG_HOME:-$HOME/.config}/mpv\"; do [ -e \"$d/scripts/mpris.so\" ] && echo mpris-ok && break; done; true"]).catch(() => null);
       this.mediaDeps = {
         mpv: Boolean(r?.stdout?.includes("mpv-ok")),
         ytdlp: Boolean(r?.stdout?.includes("ytdlp-ok")),
         spotifyPlayer: Boolean(r?.stdout?.includes("sp-ok")),
+        mpris: Boolean(r?.stdout?.includes("mpris-ok")),
       };
       cx.notify();
     });
@@ -283,6 +284,7 @@ export default class PowerToolsSettings extends View {
       ["spotifyPlayer", "spotify_player", "Optional, Spotify Premium only: search, your playlists and Spotify’s own audio in the player.",
         "cargo install spotify_player --locked (needs system dev packages; see RECIPE)"],
     ];
+    if (this.platform === "linux") deps.splice(1, 0, ["mpris", "mpv-mpris", "Puts the player on the Now Playing strip and the system media keys.", "sudo apt install mpv-mpris"]);
     const status = present => present == null ? "Checking…" : present ? "installed" : "not installed";
     return deps.map(([key, name, what, how]) => {
       const present = this.mediaDeps?.[key];
@@ -327,7 +329,7 @@ export default class PowerToolsSettings extends View {
         feature("now_playing", "Now Playing", "Show what’s playing and control it — Spotify, browsers, VLC, anything MPRIS."),
       ])).child(caption(t, "Turning a feature off stops its background work across layouts. Commands already running can finish.")))
       .child(v_flex().w_full().child(heading(t, "Media player")).child(card(t, this.mediaRows(t)))
-        .child(caption(t, "The player (cmd-shift-m) installs nothing itself. Missing pieces degrade it softly: no mpv, no playback at all; no yt-dlp, local files only; no spotify_player, Spotify links play through YouTube matching.")));
+        .child(caption(t, "The player (cmd-shift-m) installs nothing itself. Missing pieces degrade it softly: no mpv, no playback at all; no yt-dlp, local files only; no mpv-mpris, the player is missing from Now Playing; no spotify_player, Spotify links play through YouTube matching.")));
   }
 
   // The tab bar's toolbar: names beside its buttons, or icons only (tabs-names reads the key on its next draw).
