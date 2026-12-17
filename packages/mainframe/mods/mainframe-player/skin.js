@@ -65,7 +65,7 @@ export function skinnedMain(p, sk) {
   const close = button("close", "titlebar", [18, 0], [18, 9], 9, 9, 264, 3, () => p.closeWindow(), "Close player, stopping the music");
   const shadeBtn = (unshade) => button("shade", "titlebar", unshade ? [0, 27] : [0, 18], unshade ? [9, 27] : [9, 18], 9, 9, 254, 3,
     (cx) => p.save({ shade: !set.shade }, cx), unshade ? "Restore" : "Shade");
-  const minimize = button("minimize", "titlebar", [9, 0], [9, 9], 9, 9, 244, 3, (cx) => p.save({ shade: !set.shade }, cx), "Shade");
+  const minimize = button("minimize", "titlebar", [9, 0], [9, 9], 9, 9, 244, 3, () => p.minimize(), "Minimise — the music plays on");
   const clock = set.remaining && s.length > 0 && s.time >= 0 ? s.length - s.time : s.time;
 
   if (set.shade) {
@@ -118,7 +118,7 @@ export function skinnedMain(p, sk) {
   return div().id("skin-main").relative().w(275 * S).h(116 * S)
     .child(sprite("main", 0, 0, 275, 116, 0, 0))
     .child(sprite("titlebar", 27, 0, 275, 14, 0, 0))
-    // Title bar: the options button opens the skin store; minimize and shade fold the window to a strip.
+    // Title bar: the options button opens the skin store; shade folds the window to a strip, minimise backgrounds it.
     .child(button("options", "titlebar", [0, 0], [0, 9], 9, 9, 6, 3, () => p.openStore(), "Skin store"))
     .child(minimize).child(shadeBtn(false)).child(close)
     // Clutter bar: O next skin, I skin store, D double size, V visualizer.

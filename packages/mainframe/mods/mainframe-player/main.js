@@ -1,6 +1,7 @@
 // mainframe-player: a small retro music window. Everything plays through mpv: YouTube, Spotify links (each song found
 // on YouTube, no Spotify app or account), and local files. The window is the remote: mpv runs in herdr-core as
-// `mainframe-player` and stops when the window closes.
+// `mainframe-player` and ends only when the window is closed with x — minimising, replacement, layout switches
+// and app quits leave it playing, and a reopened deck reattaches to it.
 // YouTube refuses mpv's own stream request (403), so yt-dlp downloads each track to a cache first and mpv plays
 // the file: seek, pause and the queue all work. Local files and folders play the same way.
 //
@@ -68,7 +69,10 @@ export default class Player extends View {
     // A Spotify account through spotify_player (spotify.js): installed, logged in, and whether Premium audio is up
     // (null: not known yet). `engine` is what plays now: mpv, or Spotify itself.
     this.spot = { installed: false, loggedIn: false, premium: null };
-    this.engine = "mpv";
+    // minimise() leaves the engine here for exactly one reopen, so a deck
+    // minimised in Spotify mode comes back showing Spotify, not a paused mpv.
+    this.engine = localStorage.getItem("engine") ?? "mpv";
+    localStorage.removeItem("engine");
     this.spView = "card";
     this.spFound = null;
     this.spLists = [];
@@ -722,11 +726,25 @@ export default class Player extends View {
     });
   }
 
-  closeWindow() { closeOverlay(props().overlay); }
+  // x ends the music: the flag is how close() knows this teardown was the
+  // deliberate close. Every other end — minimise, the window being replaced
+  // by a reopen, a layout switch, the app quitting — leaves mpv and
+  // spotify_player running in herdr-core, and a reopened deck reattaches.
+  closeWindow() {
+    this.quitMusic = true;
+    closeOverlay(props().overlay);
+  }
 
-  // Closing the window ends the music: mpv quits with it.
+  // Minimise keeps the music: the window goes, nothing ends. The strip still
+  // shows the deck's mpv (mpv-mpris) and reopens the deck from there.
+  minimize() {
+    if (this.engine !== "mpv") localStorage.setItem("engine", this.engine);
+    closeOverlay(props().overlay);
+  }
+
   async close() {
-    if (this.isStore) return;
+    if (this.isStore || !this.quitMusic) return;
+    localStorage.removeItem("engine");
     await Promise.all([exec("python3", [this.ctl, this.sock, JSON.stringify([["quit"]])]).catch(() => null), stopSpotify()]);
   }
 

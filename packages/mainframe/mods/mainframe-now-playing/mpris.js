@@ -7,10 +7,14 @@ const PREFIX = "org.mpris.MediaPlayer2.";
 const PATH = "/org/mpris/MediaPlayer2";
 const PLAYER = "org.mpris.MediaPlayer2.Player";
 
+// One entry per player: its bus name and the owner's pid, which the listing
+// already carries — matching a player to a process costs no extra call.
 export async function listPlayers() {
   const r = await exec("busctl", ["--user", "list", "--json=short"], { timeout: 5000 });
   if (r.code !== 0) throw new Error(r.stderr?.trim() || "busctl did not answer");
-  return JSON.parse(r.stdout).map(e => e.name).filter(n => typeof n === "string" && n.startsWith(PREFIX));
+  return JSON.parse(r.stdout)
+    .filter(e => typeof e.name === "string" && e.name.startsWith(PREFIX))
+    .map(e => ({ bus: e.name, pid: typeof e.pid === "number" ? e.pid : null }));
 }
 
 // busctl emits a{sv} as an array of single-key objects in GetAll output,

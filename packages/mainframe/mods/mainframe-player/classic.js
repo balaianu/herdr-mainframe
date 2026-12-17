@@ -33,6 +33,7 @@ export function classicMain(p) {
     .child(key(t, "skin", "SKIN", (cx) => p.nextSkin(cx), false, "Next skin"))
     .child(key(t, "store", "STORE", () => p.openStore(), false, "Skin store"))
     .child(key(t, "shade", set.shade ? "▾" : "▴", (cx) => p.save({ shade: !set.shade }, cx), false, "Shade"))
+    .child(key(t, "minimize", "–", () => p.minimize(), false, "Minimise — the music plays on"))
     .child(key(t, "close", "×", () => p.closeWindow(), false, "Close player, stopping the music"));
 
   // Shaded: one strip with the essentials.

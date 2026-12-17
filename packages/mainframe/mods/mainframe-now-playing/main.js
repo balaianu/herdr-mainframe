@@ -7,7 +7,7 @@
 // intent-holding and confirmation machinery is unnecessary by design.
 import { View } from "gpui-kit";
 import { SliderState } from "gpui-base";
-import { appHome, checking, closeOverlay, exec, nextCommand, props, run, theme, window } from "herdr";
+import { appHome, checking, closeOverlay, exec, home, nextCommand, props, readTextFile, run, theme, window } from "herdr";
 import * as fs from "fs/promises";
 import { listPlayers, readPlayer, control as busControl, setVolume } from "./mpris.js";
 import { panel, statusBar } from "./views.js";
@@ -16,6 +16,26 @@ const MOD = "mainframe-now-playing";
 const transportKeys = ["toggle", "play", "pause", "previous", "next", "louder", "quieter"];
 const methods = { play: "Play", pause: "Pause", toggle: "PlayPause", previous: "Previous", next: "Next" };
 const message = e => String(e?.message ?? e);
+
+// The deck (mainframe-player) is on the bus too when mpv-mpris is installed.
+// Clicking the strip should open the deck itself then, not the generic
+// overlay — but only for the deck's OWN mpv, never for one the user started.
+// The deck's mpv is whichever mpv process binds the player's own IPC socket:
+// that socket is the deck's control channel, so any mpv answering it IS the
+// deck's, whoever started it — and no other mpv ever carries it in its argv.
+// The path is a contract with mainframe-player/main.js (change both together).
+export function isDeckMpv(cmdline, sockPath) {
+  // Exact argv element, not a substring: a trailing suffix (mpv.sock2) must not match.
+  return cmdline.split("\0").includes("--input-ipc-server=" + sockPath);
+}
+const deckSock = () => home() + "/.cache/mainframe-player/mpv.sock";
+async function deckCheck(pid) {
+  if (!pid) return false;
+  try {
+    const cmdline = await readTextFile("/proc/" + pid + "/cmdline");
+    return cmdline ? isDeckMpv(cmdline, deckSock()) : false;
+  } catch { return false; } // the process vanished, or no /proc (not Linux) — not the deck either way
+}
 
 export default class NowPlaying extends View {
   init(_p, cx) {
@@ -72,16 +92,20 @@ export default class NowPlaying extends View {
 
   async refresh(cx) {
     try {
-      const names = await listPlayers();
+      const entries = await listPlayers();
       const states = [];
-      for (const bus of names) {
-        try { states.push(await readPlayer(bus)); } catch { /* vanished between list and read */ }
+      for (const { bus, pid } of entries) {
+        try {
+          const state = await readPlayer(bus);
+          if (state.identity === "mpv") state.deck = await deckCheck(pid);
+          states.push(state);
+        } catch { /* vanished between list and read */ }
       }
       const chosen = this.pick(states);
       // The strip has no use for position or volume; leave them out of its
       // signature so a playing track doesn't redraw the window every poll.
       const sig = JSON.stringify(chosen ? [
-        chosen.bus, chosen.status, chosen.track,
+        chosen.bus, chosen.status, chosen.track, chosen.deck || 0,
         this.overlay ? [Math.floor(chosen.position), chosen.volume] : 0,
         states.length,
       ] : ["empty", states.length]);
@@ -191,7 +215,9 @@ export default class NowPlaying extends View {
     cx.spawn(async cx => await this.refresh(cx));
   }
 
-  openPanel() { run("mod.open", { name: MOD }); }
+  // The deck's own mpv is the shown player: open the deck itself — it is the
+  // richer control surface for its own music. Anyone else: the generic overlay.
+  openPanel() { run("mod.open", { name: this.player.deck ? "mainframe-player" : MOD }); }
   closePanel() { if (this.overlay) closeOverlay(this.overlay); }
 
   key(e, cx) {

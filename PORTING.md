@@ -54,7 +54,7 @@ installation first, then ported here mechanically.
 | mainframe mod | upstream source | relationship | notes |
 |---|---|---|---|
 | mainframe-now-playing | powertools spotify-mini (concept only) | original | Linux-native MPRIS client over busctl — NOT a port: spotify-mini's core is macOS osascript, none of it carries. Interaction patterns (marquee, geometry, layout.resize) adapted; transport is synchronous send-then-reread. The 4 transport glyphs are copied from spotify-mini (Apache-2.0, in-family). Fills the `spotify-status` layout block inherited from the powertools clone — the block id intentionally keeps the inherited name (clicks state keys off it). Feature key renamed `spotify_mini` → `now_playing` with legacy fallback reads in settings/feature-blocks/hide-names. Linux-gated: no macOS/Windows MPRIS; a macOS port would be a separate mod. |
-| mainframe-player | github.com/dogebonker/herdr-player @ 5c437715 (MIT) | heavy fork | namespaced (herdr-player→mainframe-player, herdr-spotify→mainframe-spotify incl. hc terminal names), cache platform-branched (macOS ~/Library/Caches, else ~/.cache), capability probes mpv/yt-dlp/spotify_player with soft degradation, theme-driven chrome (mf.js, chamfer.svg/barcode.svg shared copies), brew→apt/cargo install guidance, magic-byte content sniffing before ffmpeg, pledit colour sanitization, data in data/mainframe-player not the mod folder. Deps documented in RECIPE. Windows unsupported in docs (mpv IPC uses unix sockets); not gated in code — capability failure is the degradation path. Hard-won platform fact, applies to all mod work: a click’s cx EXPIRES when the handler returns — fire-and-forget async in click handlers silently never runs; act() must await fn(cx) and control() must wrap async work in cx.spawn. yt-dlp resolution prefers ~/.local/bin over PATH (distro packages go stale → YouTube 403s), with --js-runtimes node and retries. |
+| mainframe-player | github.com/dogebonker/herdr-player @ 5c437715 (MIT) | heavy fork | namespaced (herdr-player→mainframe-player, herdr-spotify→mainframe-spotify incl. hc terminal names), cache platform-branched (macOS ~/Library/Caches, else ~/.cache), capability probes mpv/yt-dlp/spotify_player with soft degradation, theme-driven chrome (mf.js, chamfer.svg/barcode.svg shared copies), brew→apt/cargo install guidance, magic-byte content sniffing before ffmpeg, pledit colour sanitization, data in data/mainframe-player not the mod folder. Deps documented in RECIPE. Windows unsupported in docs (mpv IPC uses unix sockets); not gated in code — capability failure is the degradation path. Hard-won platform fact, applies to all mod work: a click’s cx EXPIRES when the handler returns — fire-and-forget async in click handlers silently never runs; act() must await fn(cx) and control() must wrap async work in cx.spawn. yt-dlp resolution prefers ~/.local/bin over PATH (distro packages go stale → YouTube 403s), with --js-runtimes node and retries. Window-end contract changed from upstream (which ended mpv on ANY window close): only the deliberate x gesture ends the music — see the deck/strip integration section. |
 | mainframe-file-explorer media | github.com/ondrapopik/herdr-files-plus @ 21e77c47 (Apache-2.0) | capability transplant | media.js copied near-wholesale BY DESIGN — keep it that way: future upstream syncs must stay trivial diffs. Dormant slices (diagram/PDF/transfer) never execute here; their helpers are not shipped. Enumerated patches: namespaced data paths, xdg-open Linux branches, brew→apt messages, autoplay invariant interception in main.js, magic-byte/ffmpeg hardening, sweepCache wired. NOT PORTED (future slices): markdown preview, mermaid/bpmn diagrams, PDF preview+export, transfer queue, find-in-file, files-plus search.js. |
 | mainframe-image-viewer | same files-plus commit (image-viewer-plus) | light fork | wholesale copy + namespaced data dir + attribution header. Pixel size via `file` on Linux — dimensions are the LAST WxH in output (density matches first; regression-tested). |
 
@@ -72,3 +72,34 @@ routing in mainframe-file-explorer/main.js, both marked with comments.
 ctrl-cmd-m/p/left/right/up/down → mainframe-now-playing (overlay, toggle,
 previous/next, volume). cmd-shift-m, cmd-alt-p/n → mainframe-player.
 ctrl-cmd-l (spotify-mini.like) intentionally dropped — MPRIS has no Like.
+
+### Deck/strip integration (2026-12-17)
+
+With mpv-mpris installed, the deck's mpv appears on the MPRIS bus like any
+player. Two contracts bind the mods:
+
+1. **The socket path is the identity.** `~/.cache/mainframe-player/mpv.sock`
+   is written in BOTH mainframe-player/main.js (spawn) and
+   mainframe-now-playing/main.js (recognition) — change both together. The
+   strip marks a bus player as the deck only when `/proc/<pid>/cmdline` carries
+   that exact `--input-ipc-server=` argv element, with the pid taken from the
+   busctl listing it already reads. Never match on the bus name alone: the
+   first mpv claims `org.mpris.MediaPlayer2.mpv`, later ones take random
+   `mpv.instance-*` suffixes, and a user's own mpv must never be treated as
+   the deck (regression-tested in deck.test.mjs).
+2. **Only x ends the music.** mpv and spotify_player live in herdr-core,
+   independent of any window. closeWindow() (the x gesture in both chromes)
+   sets the quit flag before closing, and close() ends mpv/spotify only when
+   it is set. Minimise, window replacement (reopening over an open deck),
+   layout switches and app quits all leave the music running; a reopened deck
+   reattaches through the socket — queue, position and volume are mpv's own,
+   settings ride in localStorage, and minimise() stashes a non-mpv engine for
+   exactly one reopen. Regression-tested in minimize.test.mjs.
+
+Consequences worth knowing: cmd-alt-p/n are dead while the deck is minimised
+(the mod is unloaded — nothing consumes the commands), but ctrl-cmd-p/arrows
+keep controlling it through the strip, which is always resident. ctrl-cmd-m
+deliberately still opens the generic overlay even for the deck's mpv — the
+strip click is the smart path, the keys stay literal. Ponytail: when the deck
+plays through spotify_player (Premium), that client may own the bus itself —
+strip behaviour then is unverified.
