@@ -6,6 +6,7 @@ import { segmented } from "./settings-ui.js";
 import { GLYPHS, glyphsOn } from "./agent-glyph.js";
 import UsageSettings from "./settings.js";
 import { button, caption, card, heading, icon, input, row, toggle } from "./ui.js";
+import { MF_VERSION } from "./version.js";
 
 const FILE = "external-apps.json";
 const EXTERNAL_EXTENSIONS = "mainframe-file-explorer.externalExtensions";
@@ -363,6 +364,9 @@ export default class PowerToolsSettings extends View {
         .child(icon(glyph, 15).text_color(on ? t.accent : t.dim))
         .child(div().flex_1().min_w(0).text_size(13.5).text_color(on ? t.foreground : t.muted).child(label)));
     }
+    nav.child(div().flex_1());
+    nav.child(div().px(compact ? 2 : 10).pb(6).min_w(0).truncate().whitespace_nowrap().text_size(10).text_color(t.dim)
+      .child(`MF·2049 · v${MF_VERSION}`));
     const usage = this.section === "usage";
     const header = h_flex().items_center().gap(8).flex_wrap()
       .child(div().flex_1().min_w(145).text_size(21).font_semibold().child(sections[this.section][0]))

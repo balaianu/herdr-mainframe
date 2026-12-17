@@ -8,6 +8,7 @@ import { agents, appHome, checking, exec, focused, machines, panes, run, setting
 import * as alias from "./alias.js";
 import { SH, parseSh } from "./parse.js";
 import { detect, read } from "./collect.js";
+import { MF_VERSION } from "./version.js";
 
 const HUD = "IBM Plex Mono";
 const DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
@@ -60,11 +61,12 @@ export function salute(hour) {
 export function localLine(s, hour) {
   const word = salute(hour);
   const tail = word ? ` // ${word}` : "";
-  if (!s) return "LOCAL // NO READING" + tail;
+  if (!s) return `LOCAL // v${MF_VERSION} · NO READING` + tail;
   const gb = (n) => (n / 2 ** 30).toFixed(1);
   const has = (v, text) => (v == null ? null : text(v));
   const up = s.more.uptime;
   return "LOCAL // " + [
+    `v${MF_VERSION}`,
     has(s.cpu, (v) => `CPU ${Math.round(v)}%`),
     has(s.gpu, (v) => `GPU ${Math.round(v)}%`),
     s.more.ramUsed != null && s.more.ramTotal != null ? `RAM ${gb(s.more.ramUsed)}/${gb(s.more.ramTotal)}G` : has(s.ram, (v) => `RAM ${Math.round(v)}%`),

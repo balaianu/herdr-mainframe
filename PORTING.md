@@ -73,6 +73,16 @@ ctrl-cmd-m/p/left/right/up/down → mainframe-now-playing (overlay, toggle,
 previous/next, volume). cmd-shift-m, cmd-alt-p/n → mainframe-player.
 ctrl-cmd-l (spotify-mini.like) intentionally dropped — MPRIS has no Like.
 
+### The version constant (2026-12-17)
+
+`version.js` exports `MF_VERSION` — the package's only runtime version truth,
+since installed copies are not git repos. Shared copy: canonical in
+mainframe-settings, copied to every mod that shows it (currently
+mainframe-strip). Shown in the settings nav footer and the barcode readout's
+LOCAL line. **Bump ritual: version.js, CHANGELOG.md and the README badge move
+together in the dedicated bump commit** — version.test.mjs fails the battery
+if the constant diverges from the CHANGELOG's newest entry.
+
 ### Deck/strip integration (2026-12-17)
 
 With mpv-mpris installed, the deck's mpv appears on the MPRIS bus like any

@@ -30,7 +30,7 @@ test("Agent Usage renders inside the existing dialog with the saved preferences 
   };
   const h = {
     ...rules, ...registry, seenList: rules.seen, apps, shared: key => state[key], checking: () => false,
-    theme: () => ({}), settings: () => ({}), window: () => null, appHome: () => "/demo",
+    theme: () => ({}), settings: () => ({}), window: () => null, appHome: () => "/demo", MF_VERSION: "0.0.0-test",
     props: () => ({ overlay: "o1", section: "usage", tab: "models", agent: "claude", model: "local-chat" }),
     div: node, h_flex: node, v_flex: node, icon: node, button: node, caption: node, segmented: node, input: node, row: node, section: node,
     InputState: { new: ({ value }) => ({ on() {}, focus() {}, value: () => value, set_value: v => { value = v; } }) },
@@ -63,7 +63,7 @@ test("Agent Usage renders inside the existing dialog with the saved preferences 
 });
 
 test("Settings without Agent Usage falls back to External Apps on an old section link", async () => {
-  const mod = view(new URL("./main.js", import.meta.url), { appHome: () => "/demo", readTextFile: async () => null, exec: async () => ({ code: 0, stdout: "", stderr: "" }) });
+  const mod = view(new URL("./main.js", import.meta.url), { appHome: () => "/demo", readTextFile: async () => null, exec: async () => ({ code: 0, stdout: "", stderr: "" }), MF_VERSION: "0.0.0-test" });
   const { cx, settle } = events();
   mod.section = "usage";
   mod.usage = {};
@@ -103,7 +103,7 @@ test("editing the local launcher preserves other platforms and literal argument 
 
 test("conflicting edits and invalid files survive a settings save", async () => {
   let file = null;
-  const mod = view(new URL("./main.js", import.meta.url), { apps, appHome: () => "/demo",
+  const mod = view(new URL("./main.js", import.meta.url), { apps, appHome: () => "/demo", MF_VERSION: "0.0.0-test",
     readTextFile: async () => file,
     writeTextFile: async (_path, text, expected) => {
       if (file !== expected) throw Error("File changed");

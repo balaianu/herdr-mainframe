@@ -21,6 +21,10 @@ test("a read refused while the window is hidden is asked for again on the next d
   assert.equal(reads, 1);
 });
 
+// version.js's constant, read from the real file and forwarded into the vm
+// hosts — the harness strips main.js's import line, so the name needs a global.
+const MF_VERSION = readFileSync(new URL("./version.js", import.meta.url), "utf8").match(/MF_VERSION = "([^"]+)"/)[1];
+
 // Timers run only when the test says so.
 function clockwork() {
   const due = [];
@@ -28,7 +32,7 @@ function clockwork() {
   const cx = { notify() {}, timer: { after: timer, every: timer } };
   return { cx, fire: (ms) => due.filter((j) => j.ms === ms && j.live).forEach((j) => { j.live = false; j.fn(cx); }) };
 }
-const strip = (extra = {}) => view(new URL("./main.js", import.meta.url), { shared: () => undefined, checking: () => false, ...extra });
+const strip = (extra = {}) => view(new URL("./main.js", import.meta.url), { shared: () => undefined, checking: () => false, MF_VERSION, ...extra });
 const agent = (status) => [{ address: "t1", status }];
 
 test("all clear is announced only once working agents have stayed quiet", () => {
@@ -62,10 +66,10 @@ test("a new peak needs a later rate well past the best, and above the floor", ()
 });
 
 test("the local readout leaves out what the computer can't report", () => {
-  const { localLine } = functionsFrom(new URL("./main.js", import.meta.url), { View: class {} }, ["localLine"]);
+  const { localLine } = functionsFrom(new URL("./main.js", import.meta.url), { View: class {}, MF_VERSION }, ["localLine"]);
   const more = { ramUsed: 2 ** 33, ramTotal: 2 ** 34, uptime: 90_000 };
-  assert.equal(localLine({ cpu: 6.4, gpu: null, ram: 50, disk: 97, temp: null, watts: 39.1, more }), "LOCAL // CPU 6% · RAM 8.0/16.0G · DISK 97% · 39W · UP 1d1h");
-  assert.equal(localLine(null), "LOCAL // NO READING");
+  assert.equal(localLine({ cpu: 6.4, gpu: null, ram: 50, disk: 97, temp: null, watts: 39.1, more }), `LOCAL // v${MF_VERSION} · CPU 6% · RAM 8.0/16.0G · DISK 97% · 39W · UP 1d1h`);
+  assert.equal(localLine(null), `LOCAL // v${MF_VERSION} · NO READING`);
 });
 
 test("the readout's parting word follows the hour", () => {
@@ -93,5 +97,5 @@ test("Windows outside WSL is read without sh", async () => {
   cx.timer.after = () => ({ cancel() {} });
   mod.startDump(cx);
   await settle();
-  assert.match(mod.line, /^LOCAL \/\/ CPU 7% · RAM 40% · DISK 50% · UP 1h00m/);
+  assert.match(mod.line, /^LOCAL \/\/ v\d+\.\d+\.\d+ · CPU 7% · RAM 40% · DISK 50% · UP 1h00m/);
 });

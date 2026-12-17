@@ -77,6 +77,7 @@ Shared state channels are namespaced `mainframe-<mod>.*` with deliberate excepti
 - Media dependencies are manual installs: `mpv`, `mpv-mpris` (Linux; without it the player is missing from the Now Playing strip and the system media keys) and `yt-dlp` for the player (prefer the yt-dlp binary in `~/.local/bin` — distro packages go stale and YouTube 403s), `ffplay`/`ffmpeg` for the Files media bar, optional `spotify_player` for the Spotify Premium tier (`cargo install spotify_player --locked`; on Debian/Ubuntu needs `libasound2-dev libdbus-1-dev cmake` first; login requires your own Spotify developer app with redirect URI exactly `http://127.0.0.1:8989/login` — and Premium). Windows is unsupported for the media mods (mpv IPC uses unix sockets); macOS is probable but untested
 - The yt-dlp binary at `~/.local/bin/yt-dlp` self-updates (`yt-dlp -U`); YouTube breakage is almost always a stale yt-dlp
 - The quick-actions tab-position patch is deliberate; porting upstream quick-actions changes must not lose it
+- `MF_VERSION` in `version.js` (shared copy, canonical in mainframe-settings) is the runtime version truth — bump it with CHANGELOG and the README badge in one commit; the test battery enforces the match
 
 ## Done when
 

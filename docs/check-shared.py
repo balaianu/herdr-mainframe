@@ -18,7 +18,7 @@ SHARED = [
     "usage-agents.js", "usage-mode.js", "model-rules.js", "usage-icon.js",
     "subscriptions.js", "settings.js", "settings-ui.js", "settings-collection.js",
     "settings-models.js", "settings-subscriptions.js",
-    "chamfer.svg", "barcode.svg",
+    "chamfer.svg", "barcode.svg", "version.js",
 ]
 # Copies inside mainframe-settings are canonical in mainframe-agent-usage (upstream rule).
 # settings.js in the settings dialog is allowed to differ in dialog-frame code only if upstream does;
