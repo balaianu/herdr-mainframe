@@ -1,0 +1,2 @@
+{ "place": "none", "title": "mainframe-player",
+  "overlay": { "kind": "window", "key": "mainframe-player", "keep": true, "frame": "none" } }

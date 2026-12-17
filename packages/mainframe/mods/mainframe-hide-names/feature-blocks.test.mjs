@@ -9,7 +9,7 @@ const layout = JSON.parse(readFileSync(new URL("../../layouts/mainframe.json", i
 function setup(readTextFile) {
   const values = { layout: "demo" }, calls = [];
   const host = {
-    readTextFile, platform: () => "darwin", appHome: () => "/fixture", layout: () => layout,
+    readTextFile, platform: () => "linux", appHome: () => "/fixture", layout: () => layout,
     shared: name => values[name], setShared: (name, value) => { values[name] = value; },
     run: (command, { id }) => calls.push([command, id]),
   };
@@ -18,11 +18,12 @@ function setup(readTextFile) {
 }
 
 test("the active layout seeds shared preferences once, without other layout fields", async () => {
-  const saved = { spotify_mini: false, machine_stats: true, stats_interval: "60", container_discovery: false };
+  // spotify_mini is the legacy key in settings.json; the import migrates it to now_playing.
+  const saved = { now_playing: false, machine_stats: true, stats_interval: "60", container_discovery: false };
   let reads = 0;
   const h = setup(async () => {
     reads++;
-    return JSON.stringify({ layouts: { demo: { ...saved, agent_usage: "false", helpers: "show" }, other: { agent_usage: false } } });
+    return JSON.stringify({ layouts: { demo: { ...saved, now_playing: undefined, spotify_mini: false, agent_usage: "false", helpers: "show" }, other: { agent_usage: false } } });
   });
   await h.importFeatures();
   assert.deepEqual({ ...h.values[key] }, saved);
@@ -30,6 +31,16 @@ test("the active layout seeds shared preferences once, without other layout fiel
   await h.importFeatures();
   assert.equal(reads, 1);
   assert.equal(h.values[key].machine_stats, false);
+});
+
+test("empty seeded preferences still mean all features default to enabled", async () => {
+  // Regression: a guard once read empty {} as absent — on a fresh install importFeatures
+  // seeds exactly {}, and with every block shipping hidden:true nothing ever appeared.
+  const h = setup(async () => "{}");
+  h.values[key] = {};
+  await h.syncBlocks();
+  // everything defaults on and every manifest exists ("{}") — all three blocks must show.
+  assert.deepEqual(h.calls.sort(), [["layout.show", "mainframe-machine-stats"], ["layout.show", "spotify-status"], ["layout.show", "usage-side"]].sort());
 });
 
 test("late migration cannot overwrite a change or an active layout switch", async () => {
@@ -43,7 +54,7 @@ test("late migration cannot overwrite a change or an active layout switch", asyn
 });
 
 test("the status block shows only installed, enabled features and hides them without editing the layout file", async () => {
-  const h = setup(async path => path.includes("/spotify-mini/") ? null : "{}");
+  const h = setup(async path => path.includes("/mainframe-now-playing/") ? null : "{}");
   assert.equal(h.find(layout, "status").content.props.manageFeatures, true);
   h.values[key] = { agent_usage: false };
   await h.syncBlocks();
@@ -84,7 +95,7 @@ test("watch only for missing enabled packages, and release the watch on disable"
   h.followBlocks(owner, cx);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(watches, 1);
-  h.values[key].spotify_mini = false;
+  h.values[key].now_playing = false;
   h.followBlocks(owner, cx);
   await Promise.all(tasks);
   assert.equal(cancels, 1);

@@ -1,6 +1,6 @@
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, InputState, TextareaState } from "gpui-base";
-import { layoutOptions, appHome, checking, closeOverlay, pickFolder, props, readTextFile, settings, shared, setShared, theme, window, writeTextFile } from "herdr";
+import { layoutOptions, appHome, checking, closeOverlay, exec, pickFolder, props, readTextFile, settings, shared, setShared, theme, window, writeTextFile } from "herdr";
 import * as apps from "./apps.js";
 import { segmented } from "./settings-ui.js";
 import { GLYPHS, glyphsOn } from "./agent-glyph.js";
@@ -41,6 +41,7 @@ export default class PowerToolsSettings extends View {
     this.timeout.on("submit", (_e, cx) => this.saveTimeout(cx));
     this.usage = new UsageSettings();
     this.usage.init(this.section === "usage" ? p : {}, cx, this.handle);
+    this.findMediaDeps(cx);
     this.usage.helpers = { claude: false, pi: false, simple: false };
     this.doc = apps.readApps(null);
     if (!checking()) {
@@ -237,14 +238,29 @@ export default class PowerToolsSettings extends View {
 
   // The old package can still configure collection and prices while it is
   // being upgraded. Only offer setup commands for helpers actually installed.
+  // Media player dependencies are manual installs (mpv, yt-dlp, spotify_player).
+  // Probe them on PATH; the player degrades softly without them, so the rows
+  // here are information, not enforcement.
+  findMediaDeps(cx) {
+    cx.spawn(async cx => {
+      const r = await exec("sh", ["-c", "command -v mpv >/dev/null && echo mpv-ok; { [ -x \"$HOME/.local/bin/yt-dlp\" ] || command -v yt-dlp >/dev/null; } && echo ytdlp-ok; command -v spotify_player >/dev/null && echo sp-ok"]).catch(() => null);
+      this.mediaDeps = {
+        mpv: Boolean(r?.stdout?.includes("mpv-ok")),
+        ytdlp: Boolean(r?.stdout?.includes("ytdlp-ok")),
+        spotifyPlayer: Boolean(r?.stdout?.includes("sp-ok")),
+      };
+      cx.notify();
+    });
+  }
+
   findUsage(cx) {
     const present = (file, mod = "mainframe-agent-usage") => readTextFile(`${appHome()}/mods/${mod}/${file}`).then(text => text != null, () => false);
     cx.spawn(async cx => {
       const [installed, claude, pi, spotify, stats, spaces, simple] = await Promise.all([
         present("mod.json"), present("claude-statusline.mjs"), present("pi-quotas.js"),
-        present("mod.json", "spotify-mini"), present("mod.json", "mainframe-machine-stats"), present("mod.json", "mainframe-spaces-sidebar"), present("compact.js"),
+        present("mod.json", "mainframe-now-playing"), present("mod.json", "mainframe-machine-stats"), present("mod.json", "mainframe-spaces-sidebar"), present("compact.js"),
       ]);
-      this.available = { agent_usage: installed, spotify_mini: spotify, machine_stats: stats, container_discovery: spaces };
+      this.available = { agent_usage: installed, now_playing: spotify, machine_stats: stats, container_discovery: spaces };
       this.hasUsage = installed;
       this.usage.helpers = { claude, pi, simple };
       if (!installed && this.section === "usage") this.section = "apps";
@@ -257,16 +273,35 @@ export default class PowerToolsSettings extends View {
     setShared(FEATURES, { ...shared(FEATURES), [key]: value });
   }
 
+  mediaRows(t) {
+    const brew = this.platform === "macos";
+    const deps = [
+      ["mpv", "mpv", "The playback engine — everything the player sounds like goes through it.",
+        brew ? "brew install mpv" : "sudo apt install mpv"],
+      ["ytdlp", "yt-dlp", "YouTube search, watch pages and playlists; also the YouTube matching behind Spotify links.",
+        brew ? "brew install yt-dlp" : "the yt-dlp binary in ~/.local/bin, or pipx install yt-dlp"],
+      ["spotifyPlayer", "spotify_player", "Optional, Spotify Premium only: search, your playlists and Spotify’s own audio in the player.",
+        "cargo install spotify_player --locked (needs system dev packages; see RECIPE)"],
+    ];
+    const status = present => present == null ? "Checking…" : present ? "installed" : "not installed";
+    return deps.map(([key, name, what, how]) => {
+      const present = this.mediaDeps?.[key];
+      const detail = present === false ? what + " Install: " + how : what;
+      const color = present ? t.accent : t.dim;
+      return row(t, name, detail, div().text_size(12).text_color(color).child(status(present)));
+    });
+  }
+
   features(t) {
     const prefs = featurePrefs();
     const feature = (key, title, detail) => {
-      const supported = key !== "spotify_mini" || this.platform === "macos";
+      const supported = key !== "now_playing" || this.platform === "linux";
       const available = this.available?.[key];
       if (!supported || !available) {
-        const why = !supported ? "Requires macOS" : available == null ? "Checking…" : "Not installed";
+        const why = !supported ? "Requires Linux" : available == null ? "Checking…" : "Not installed";
         return row(t, title, detail, div().text_size(12).text_color(t.dim).child(why));
       }
-      const on = prefs[key] !== false;
+      const on = (prefs[key] ?? (key === "now_playing" ? prefs.spotify_mini : undefined)) !== false;
       return row(t, title, detail, toggle(t, "feature-" + key, title, on, () => this.setFeature(key, !on)));
     };
     const seconds = intervals.some(([value]) => value === prefs.stats_interval) ? prefs.stats_interval : "10";
@@ -289,8 +324,10 @@ export default class PowerToolsSettings extends View {
         extra("mainframe-pane.power_on", shared("mainframe-pane.power_on") !== false, "Pane power-on", "A new pane's header is scanned in from the left, once."),
       ])))
       .child(v_flex().w_full().child(heading(t, "Status bar")).child(card(t, [
-        feature("spotify_mini", "Spotify Mini", "Show playback controls and enable the player and its shortcuts."),
-      ])).child(caption(t, "Turning a feature off stops its background work across layouts. Commands already running can finish.")));
+        feature("now_playing", "Now Playing", "Show what’s playing and control it — Spotify, browsers, VLC, anything MPRIS."),
+      ])).child(caption(t, "Turning a feature off stops its background work across layouts. Commands already running can finish.")))
+      .child(v_flex().w_full().child(heading(t, "Media player")).child(card(t, this.mediaRows(t)))
+        .child(caption(t, "The player (cmd-shift-m) installs nothing itself. Missing pieces degrade it softly: no mpv, no playback at all; no yt-dlp, local files only; no spotify_player, Spotify links play through YouTube matching.")));
   }
 
   // The tab bar's toolbar: names beside its buttons, or icons only (tabs-names reads the key on its next draw).
@@ -317,7 +354,9 @@ export default class PowerToolsSettings extends View {
         .tab_index(0).role("button").focus(s => s.border_1().border_color(t.accent)).accessibility_label(label)
         .bg(on ? t.raised : "#00000000").hover(s => s.bg(t.hover))
         .on_click((_e, cx) => {
-          this.section = id; this.handle.focus(); cx.notify();
+          this.section = id; this.handle.focus();
+          if (id === "features") this.findMediaDeps(cx);
+          cx.notify();
         })
         .child(icon(glyph, 15).text_color(on ? t.accent : t.dim))
         .child(div().flex_1().min_w(0).text_size(13.5).text_color(on ? t.foreground : t.muted).child(label)));

@@ -28,6 +28,7 @@ import { fileIcon, folderIcon } from "./icons.js";
 import * as ops from "./ops.js";
 import { formatShortcut } from "./shortcut.js";
 import { sh } from "./sh.js";
+import { Player, AUDIO, VIDEO, openVideo, sweepCache } from "./media.js";
 
 const MOD = "mainframe-file-explorer";
 // The mod that shows a file, one pane a tab, and what it reads in shared state (its header).
@@ -35,6 +36,8 @@ const EDITOR = "file-editor";
 // The Search panel, which its own command shows.
 const SEARCH = "mainframe-project-search";
 const CLEAR = "#00000000";
+// No svg: it is source first, so a click opens it in the editor.
+const IMAGE = /\.(png|jpe?g|gif|webp|bmp|ico|tiff?)$/i;
 // How far the pointer goes from where it was pressed before the press is a drag, in window
 // pixels: where Herdr's own drag begins too.
 const DRAG_FROM = 2;
@@ -303,7 +306,11 @@ export default class Files extends View {
     this.refresh(cx);
     // Background work: not in a check, which would leave the timer and the loop stranded.
     if (checking()) return;
+    this.player = new Player();
+    if (!checking()) sweepCache();
     cx.timer.every(500, cx => this.refreshIfDue(cx));
+    // The media bar's heartbeat: only does work while a track plays (notices the end).
+    cx.timer.every(1000, cx => this.player.tick(cx));
     cx.spawn(async cx => {
       for (;;) {
         const command = await nextCommand();
@@ -807,10 +814,49 @@ export default class Files extends View {
           this.opens = (this.opens ?? 0) + 1; // Cancel focus callbacks from any earlier editor open.
           this.act({ op: "open", app: "default", path: ops.under(this.root, path), dir: false }, cx);
         }
-      } else if (clickCount === 1) this.open(path, true, false, cx);
+      } else if (this.mediaKind(path)) {
+        if (clickCount === 2) this.openMedia(path, cx);
+      }
+      else if (clickCount === 1) this.open(path, true, false, cx);
       else this.open(path);
     }
     cx.notify();
+  }
+
+  // Audio, video or image — the kinds the editor would only show as binary noise.
+  mediaKind(path) {
+    if (AUDIO.test(path)) return "audio";
+    if (VIDEO.test(path)) return "video";
+    if (IMAGE.test(path)) return "image";
+    return null;
+  }
+
+  // The explicit act (double-click): audio into the bar, video to the system player
+  // with ffplay's own window as fallback, images into the viewer dialog.
+  openMedia(path, cx) {
+    const kind = this.mediaKind(path), full = `${this.root}/${path}`, on = this.on ?? null;
+    if (kind === "audio") { this.player.play(full, on, cx); cx.notify(); return; }
+    if (kind === "video") { openVideo(full, on); return; }
+    this.openImage(path);
+  }
+
+  // Opens an image in the viewer dialog; the folder's other images go along, so
+  // the viewer's arrows step through them (adapted from files-plus).
+  openImage(path) {
+    const cut = path.lastIndexOf("/"), prefix = cut < 0 ? "" : path.slice(0, cut);
+    const files = (this.entries.get(prefix) ?? []).filter(e => !e.dir && IMAGE.test(e.name))
+      .map(e => `${this.root}/${prefix ? `${prefix}/` : ""}${e.name}`);
+    openOverlay({ mod: "mainframe-image-viewer", kind: "dialog", width: 920, height: 0.85,
+      props: { file: `${this.root}/${path}`, fileOn: this.on ?? null, files: files.length ? files : [`${this.root}/${path}`] } });
+  }
+
+  // The media bar's buttons, in the panel's own idiom.
+  mediaButton(id, label, onClick, t, tone) {
+    return h_flex().id(id).h(22).px(8).items_center().rounded(2).flex_none().cursor_pointer().text_size(12)
+      .font_family("IBM Plex Mono")
+      .border_1().border_color(tone === "primary" ? t.accent : t.border)
+      .text_color(tone === "primary" ? t.accent : t.foreground).bg(tone === "primary" ? t.raised : t.surface)
+      .hover(s => s.bg(t.hover)).on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); }).child(label);
   }
 
   usesDefaultApp(path) {
@@ -982,7 +1028,11 @@ export default class Files extends View {
       if (this.entry(path ?? "")?.dir) {
         if (e.key === "enter" || !this.folders.has(path)) this.toggle(path, cx);
         else if (ops.parent(this.tree[at + 1] ?? "") === path) next = this.tree[at + 1];
-      } else if (path && e.key === "enter") this.open(path);
+      } else if (path && e.key === "enter") {
+        // Enter is explicit, like the double-click: media plays or opens, never into the editor.
+        if (this.mediaKind(path)) this.openMedia(path, cx);
+        else this.open(path);
+      }
     } else return;
     if (next) { this.cursor = next; this.scroll.scroll_to_item(this.tree.indexOf(next)); }
     // A plain arrow leaves the keyboard's row alone selected (none drawn as selected), as a click.
@@ -1192,6 +1242,12 @@ export default class Files extends View {
         .children(list)
         .when(Boolean(this.error) || !this.entries.get("")?.length, el => el.child(div().p(8).text_size(12).text_color(t.dim).child(this.error || (this.loading ? "Loading files…" : this.root ? "No files" : "No folder"))))
         .when(this.limited, el => el.child(div().p(8).text_size(11).text_color(t.dim).child("File list limited to 500 entries per folder and 5,000 total")))
-        .child(this.tail()));
+        .child(this.tail()))
+      .when(this.player?.active, el => el.child(this.player.view(t, (...a) => this.mediaButton(...a))));
+  }
+
+  // A closing panel silences its player; the bar never outlives the mod.
+  async close() {
+    this.player?.stop();
   }
 }

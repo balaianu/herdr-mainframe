@@ -31,6 +31,10 @@ collision, and upstream improvements are ported forward deliberately (see
   Antigravity and Devin
 - **Files / Search / Git** — explorer with icons and undo, project-wide search and
   replace (`cmd-shift-f`), commit graph panel with side-by-side diffs
+- **Media** — a now-playing strip and overlay for anything MPRIS (Spotify, browsers,
+  VLC; Linux), the retro player deck (`cmd-shift-m`: YouTube, Spotify links, local files,
+  Winamp skins), and audio/images/video in the Files panel — playback only ever on
+  explicit double-click or Enter
 - **Quick Actions** — saved project commands (`alt-q`); starts empty, yours to fill
 - **Mainframe Settings** — feature switches (machine sensors, container discovery),
   external apps, usage prices and models, tab bar labels
@@ -42,8 +46,12 @@ collision, and upstream improvements are ported forward deliberately (see
 Requires Herdr app **0.1.21+** (the mods are built against its API) and
 [herdr-pkg](https://github.com/manastalukdar/herdr-pkg) (`pkg.py` below). Node.js 22.13+ must be on the app's `PATH` for usage tracking and the
 activity ticker.
-On macOS, optionally also install `stefanoginella/herdr-powertools/packages/spotify-mini`
-for the status-row player; the layout tolerates its absence elsewhere.
+The media features are Linux-first: the now-playing strip is Linux-only (MPRIS),
+and the player needs `mpv` plus `yt-dlp` (prefer the `~/.local/bin` binary — distro
+packages go stale and YouTube breaks); the Files media bar uses `ffplay`/`ffmpeg`.
+All are manual installs — Mainframe Settings → Features → Media player shows what is
+present and what is missing, and the player degrades softly without them. macOS is
+untested; Windows is unsupported for the media mods.
 
 ```sh
 P=~/.config/herdr-app/mods/pkg/pkg.py
@@ -51,7 +59,7 @@ P=~/.config/herdr-app/mods/pkg/pkg.py
 # 0. clone this repo — post-install.py and the theme ship in it
 git clone https://github.com/balaianu/herdr-mainframe ~/dev/herdr-mainframe
 
-# 1. mainframe itself — 19 mods, the layout, the keys
+# 1. mainframe itself — 22 mods, the layout, the keys
 python3 $P install balaianu/herdr-mainframe/packages/mainframe --yes
 
 # 2. leaf dependencies from upstream Power Tools (unedited, self-updating)

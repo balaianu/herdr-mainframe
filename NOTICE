@@ -30,3 +30,24 @@ packages/mainframe/mods/mainframe-file-explorer/icons/LICENSE.
 The fonts bundled in packages/mainframe/mods/mainframe-pane/fonts/ are
 Iosevka (SIL Open Font License 1.1) and IBM Plex Mono (SIL Open Font
 License 1.1).
+
+The media playback additions descend from two further upstreams:
+
+- mainframe-player is a derivative of herdr-player
+  (https://github.com/dogebonker/herdr-player, commit 5c437715), MIT licensed,
+  Copyright 2026 dogebonker; its license ships in
+  packages/mainframe/mods/mainframe-player/LICENSE. Changes: mainframe
+  namespacing, Linux cache paths, capability probes with soft degradation,
+  theme-driven chrome, install-flow hardening.
+- the media capabilities of mainframe-file-explorer (media.js) and
+  mainframe-image-viewer derive from herdr-files-plus
+  (https://github.com/ondrapopik/herdr-files-plus, commit 21e77c47),
+  Apache License 2.0, Copyright 2026 Ondra Popelář, itself a modified version
+  of Herdr's shipped files and image-viewer mods (version 0.1.13). Changes:
+  xdg-open Linux branches, namespaced data paths, the autoplay invariant
+  (single-click selects; playback only on explicit double-click or Enter),
+  and dormant-slice documentation. The diagram, PDF and transfer slices of
+  files-plus are not ported.
+
+The play/pause/next/previous glyphs in mainframe-now-playing descend from
+Power Tools' spotify-mini (Apache License 2.0), in-family with the rest.

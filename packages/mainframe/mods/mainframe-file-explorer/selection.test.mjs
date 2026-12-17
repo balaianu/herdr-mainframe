@@ -10,6 +10,26 @@ import { join } from "node:path";
 import { functionsFrom, view, events } from "../../../../docs/tests/mod-view.mjs";
 
 const source = name => new URL(`./${name}.js`, import.meta.url);
+
+// The media transplant's surface, shimmed for the vm: real regexes, stubbed behavior.
+// Test paths carry no media extensions, so mediaKind() returns null and click behavior is unchanged.
+function mediaShim() {
+  const host = {
+    window: () => ({ platform: "linux" }),
+    exec: async () => ({ code: 0, stdout: "", stderr: "" }),
+    appHome: () => "/app",
+    notify() {},
+    writeTextFile: async () => {},
+  };
+  const media = functionsFrom(source("media"), host, ["AUDIO", "VIDEO"]);
+  return {
+    ...media,
+    Player: class { constructor() {} },
+    openVideo() {},
+    sweepCache() {},
+  };
+}
+
 const plain = value => JSON.parse(JSON.stringify(value));
 const paths = () => functionsFrom(source("ops"), {}, ["parent", "base", "join", "within", "under"]);
 const PATHS = paths();
@@ -84,7 +104,7 @@ function panel({ platform = "macos", trash = true, tree = ["a", "a/x", "a/y", "b
     ...sel, shared: () => null, window: () => ({ platform }), notify: t => toasts.push(t), askToDelete: (...args) => asked.push(args),
     ops: { ...PATHS, canTrash: () => trash, trashName: () => "Trash" },
   };
-  const p = view(source("main"), host);
+  const p = view(source("main"), { ...host, ...mediaShim() });
   Object.assign(p, {
     root: "/p", on: null, tree, selection: new Set(), anchor: null, cursor: null, over: null, drag: null, entries: new Map(),
     handle: { focus() {}, is_focused: () => true }, scroll: { scroll_to_item() {} },
@@ -266,7 +286,7 @@ function acting(answers = {}) {
       perform: async r => { performed.push(r); return answers[r.from ?? r.paths?.[0]] ?? (r.op === "trash" ? { trashed: `/Trash/${PATHS.base(r.from)}` } : {}); },
     },
   };
-  const p = view(source("main"), host);
+  const p = view(source("main"), { ...host, ...mediaShim() });
   Object.assign(p, {
     root: "/p", on: null, turn: 0, last: null, lastAt: 0, selection: new Set(["a", "b"]), cursor: null,
     entries: new Map([["", [{ name: "a" }, { name: "b" }, { name: "d", dir: true }]], ["d", []]]), folders: new Set(["d"]),

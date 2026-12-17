@@ -451,7 +451,7 @@
               "id": "spotify-status",
               "type": "block",
               "content": {
-                "mod": "spotify-mini",
+                "mod": "mainframe-now-playing",
                 "props": {
                   "statusBlock": "spotify-status"
                 }

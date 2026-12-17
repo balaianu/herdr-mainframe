@@ -5,6 +5,27 @@ import { functionsFrom, view } from "../../../../docs/tests/mod-view.mjs";
 const source = name => new URL(`./${name}.js`, import.meta.url);
 const paneOps = host => functionsFrom(source("ops"), host, ["openPane", "base", "parent", "within", "under"]);
 
+// The media transplant's surface, shimmed for the vm: real regexes, stubbed behavior.
+// Test paths carry no media extensions, so mediaKind() returns null and click behavior is unchanged.
+function mediaShim() {
+  const host = {
+    window: () => ({ platform: "linux" }),
+    exec: async () => ({ code: 0, stdout: "", stderr: "" }),
+    appHome: () => "/app",
+    notify() {},
+    writeTextFile: async () => {},
+  };
+  const media = functionsFrom(source("media"), host, ["AUDIO", "VIDEO"]);
+  return {
+    ...media,
+    Player: class { constructor() {} },
+    openVideo() {},
+    sweepCache() {},
+  };
+}
+
+
+
 test("a file row requests a preview on one click and a permanent tab on double-click", () => {
   const requests = [], timers = [];
   let focusedPane = "pane";
@@ -15,7 +36,7 @@ test("a file row requests a preview on one click and a permanent tab on double-c
     setShared: (key, request) => requests.push([key, request.temporary, request.keep === true]),
     run() {},
   };
-  const panel = view(source("main"), { ...host, ops: paneOps(host) });
+  const panel = view(source("main"), { ...host, ops: paneOps(host), ...mediaShim() });
   let held = false;
   panel.root = "/project";
   panel.handle = { focus() { held = true; }, is_focused: () => held };
@@ -62,7 +83,7 @@ test("only a plain double-click on a matching local file uses its default app", 
     Date: { now: () => 2000 }, window: () => ({ platform: "macos", active: true }), focused: () => ({ tab }),
     exec: async () => ({ code: 0, stdout: "800\n" }),
   };
-  const panel = view(source("main"), { ...host, ops: paneOps(host) });
+  const panel = view(source("main"), { ...host, ops: paneOps(host), ...mediaShim() });
   const opened = [], external = [], folded = [];
   const jobs = [], sleeps = [];
   const cx = {
@@ -261,7 +282,7 @@ test("keyboard navigation follows visible tree rows and the explicit reveal open
   const opened = [], scrolled = [], toggled = [];
   let file = "lib/src/main.js", refreshed = 0;
   const parent = p => p.slice(0, Math.max(0, p.lastIndexOf("/")));
-  const panel = view(new URL("./main.js", import.meta.url), { ops: { parent }, notify() {} });
+  const panel = view(new URL("./main.js", import.meta.url), { ops: { parent }, notify() {}, ...mediaShim() });
   const cx = { notify() {}, stop_propagation() {} };
   Object.assign(panel, {
     handle: { focus() {}, is_focused: () => true }, scroll: { scroll_to_item(i) { scrolled.push(i); } },

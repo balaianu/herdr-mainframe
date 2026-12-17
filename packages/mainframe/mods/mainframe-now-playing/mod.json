@@ -1,0 +1,6 @@
+{
+  "place": "none",
+  "palette": [
+    { "title": "Now playing", "command": "mod.open", "args": { "name": "mainframe-now-playing" }, "words": "music media spotify player mpris" }
+  ]
+}

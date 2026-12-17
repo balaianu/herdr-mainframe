@@ -35,6 +35,7 @@ test("Agent Usage renders inside the existing dialog with the saved preferences 
     div: node, h_flex: node, v_flex: node, icon: node, button: node, caption: node, segmented: node, input: node, row: node, section: node,
     InputState: { new: ({ value }) => ({ on() {}, focus() {}, value: () => value, set_value: v => { value = v; } }) },
     readTextFile: async path => { paths.push(path); return path.endsWith("mod.json") ? "{}" : null; },
+    exec: async () => ({ code: 0, stdout: "", stderr: "" }),
   };
   const { ModelSettings } = functionsFrom(new URL("./settings-models.js", import.meta.url), { ...h }, ["ModelSettings"]);
   const { UsageSettings } = functionsFrom(new URL("./settings.js", import.meta.url), { ...h, ModelSettings }, ["UsageSettings"]);
@@ -62,7 +63,7 @@ test("Agent Usage renders inside the existing dialog with the saved preferences 
 });
 
 test("Settings without Agent Usage falls back to External Apps on an old section link", async () => {
-  const mod = view(new URL("./main.js", import.meta.url), { appHome: () => "/demo", readTextFile: async () => null });
+  const mod = view(new URL("./main.js", import.meta.url), { appHome: () => "/demo", readTextFile: async () => null, exec: async () => ({ code: 0, stdout: "", stderr: "" }) });
   const { cx, settle } = events();
   mod.section = "usage";
   mod.usage = {};
@@ -183,9 +184,9 @@ test("Features switches share choices across layouts and keep the interval throu
     segmented: (_t, id, choices, value, click) => controls.set(id, { choices, value, click }),
     GLYPHS: "mainframe-glyphs.enabled", glyphsOn: () => state["mainframe-glyphs.enabled"] !== false,
   });
-  const keys = ["machine_stats", "spotify_mini", "agent_usage", "container_discovery"];
+  const keys = ["machine_stats", "now_playing", "agent_usage", "container_discovery"];
   mod.available = Object.fromEntries(keys.map(k => [k, true]));
-  mod.platform = "macos";
+  mod.platform = "linux";
   mod.features({});
   // Mainframe's extras start on and keep their own keys, apart from the feature switches.
   for (const key of ["mainframe-glyphs.enabled", "mainframe-ticker.burn", "mainframe-pane.power_on"]) {
@@ -211,7 +212,7 @@ test("Features switches share choices across layouts and keep the interval throu
   mod.platform = "windows";
   mod.available.agent_usage = false;
   mod.features({});
-  assert.equal(controls.has("feature-spotify_mini"), false);
+  assert.equal(controls.has("feature-now_playing"), false);
   assert.equal(controls.has("feature-agent_usage"), false);
   assert.equal(controls.get("stats-refresh").value, "30");
   assert.equal(state["powertools.features"].container_discovery, false);

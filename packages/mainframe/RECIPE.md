@@ -36,13 +36,15 @@ Files' "Find in Folder…" goes to the Search panel; the editor's diff and searc
 
 Hide Names mode (`cmd-shift-h`) redraws names as made-up ones across tabs, sidebar, ticker, status bar, toasts, pane headers and the tab menu, for screenshots and sharing. Terminal, document and side-panel (Files, Search, Git) contents stay real.
 
+Media lives in three cooperating pieces. The Now Playing strip (layout status row, `ctrl-cmd-m` for the overlay) follows whatever plays through MPRIS — Spotify desktop, browsers, VLC — with transport keys `ctrl-cmd-p` / arrows for previous/next/volume; it is Linux-only (MPRIS is a freedesktop standard) and its feature switch sits in Mainframe Settings → Features → Status bar. The player (`cmd-shift-m`) is the retro deck: YouTube, Spotify links, local files and `.m3u`, real Winamp `.wsz` skins from the built-in store; it drives mpv in herdr-core and degrades softly — no mpv, no playback; no yt-dlp, local files only; no `spotify_player` (optional, Premium only), Spotify links play through YouTube matching. In Files, audio plays in a bar at the panel bottom (ffplay), video opens in the system player, images in the viewer dialog — but ONLY on explicit double-click or Enter: single-click selects, always (the autoplay invariant, PORTING.md). Dependencies are manual installs, shown with status in Mainframe Settings → Features → Media player.
+
 Both extras are on unless switched off (Mainframe Settings → Features → Mainframe; shared `mainframe-glyphs.enabled` and `mainframe-ticker.burn`). With glyphs off the square lamps are drawn as before. The ticker reads `burn.mjs` once a minute while the window is visible and nothing while off.
 
-Mainframe Settings opens from menus in Files, Search, Spaces and Quick Actions, or the palette: feature switches (Agent Usage, Machine stats, container discovery, Spotify on macOS), stats refresh, external apps, quick-action editor integration, usage models and prices, tab bar labels.
+Mainframe Settings opens from menus in Files, Search, Spaces and Quick Actions, or the palette: feature switches (Agent Usage, Machine stats, container discovery, Now Playing on Linux), stats refresh, external apps, quick-action editor integration, usage models and prices, tab bar labels.
 
 ## Built from
 
-One layout (`layouts/mainframe.json`) and 19 mods under `mods/`, all `mainframe-*`:
+One layout (`layouts/mainframe.json`) and 22 mods under `mods/`, all `mainframe-*`:
 
 - `mainframe-spaces-sidebar`, `mainframe-side-names` — the sidebar and its top/foot chrome
 - `mainframe-machine-stats` — the collector (0 px headless block in the sidebar column)
@@ -56,6 +58,9 @@ One layout (`layouts/mainframe.json`) and 19 mods under `mods/`, all `mainframe-
 - `mainframe-quick-actions` — picker and runner
 - `mainframe-settings` — the settings dialog (usage panels synced FROM `mainframe-agent-usage`; edit there, never in the settings mod)
 - `mainframe-menu`, `mainframe-pane`, `mainframe-status`, `mainframe-strip` — mainframe originals: tab context menu, pane header, quota header, status strip
+- `mainframe-now-playing` — the MPRIS strip and overlay (Linux; original work after powertools' macOS spotify-mini concept)
+- `mainframe-player` — the retro music deck (fork of dogebonker/herdr-player, MIT)
+- `mainframe-image-viewer` — the image dialog (from ondrapopik/herdr-files-plus, Apache-2.0); the explorer's media bar comes from the same transplant
 
 Fonts ship inside `mainframe-pane/fonts/` (Iosevka + IBM Plex Mono, OFL — Herdr loads mod `fonts/` dirs at start). The theme ships as `themes/mainframe.json` beside the layout — copy it into the home's `themes/` (pkg.py does not ship themes; `docs/post-install.py` does it).
 
@@ -69,14 +74,17 @@ Shared state channels are namespaced `mainframe-<mod>.*` with deliberate excepti
 - The usage settings panels are edited ONLY in `mainframe-agent-usage` and copied to `mainframe-settings` — editing the settings copy directly is silently overwritten
 - Power on Linux reads RAPL `/sys/class/powercap/intel-rapl:0/energy_uj`, root-only by default — without the udev rule in README the figure is GPU-only watts
 - Key contexts use `mod == mainframe-X` expressions — renaming anything again must catch those, not just quoted strings
-- `spotify-mini` is referenced by the layout but macOS-only — its absence is tolerated, not an error
+- Media dependencies are manual installs: `mpv` and `yt-dlp` for the player (prefer the yt-dlp binary in `~/.local/bin` — distro packages go stale and YouTube 403s), `ffplay`/`ffmpeg` for the Files media bar, optional `spotify_player` for the Spotify Premium tier (`cargo install spotify_player --locked`; on Debian/Ubuntu needs `libasound2-dev libdbus-1-dev cmake` first; login requires your own Spotify developer app with redirect URI exactly `http://127.0.0.1:8989/login` — and Premium). Windows is unsupported for the media mods (mpv IPC uses unix sockets); macOS is probable but untested
+- The yt-dlp binary at `~/.local/bin/yt-dlp` self-updates (`yt-dlp -U`); YouTube breakage is almost always a stale yt-dlp
 - The quick-actions tab-position patch is deliberate; porting upstream quick-actions changes must not lose it
 
 ## Done when
 
-- `herdr-app check` passes for all 19 mods
+- `herdr-app check` passes for all 22 mods
 - `python3 docs/check-shared.py` reports all shared copies identical
 - The layout switches to mainframe with no `*.error` files in the home
 - The sidebar shows NODE rows with live stats for the local machine within 10 seconds
 - Mainframe Settings → Features shows Machine stats with a working toggle, not "Not installed"
 - `alt-q` opens the quick actions picker, `cmd-shift-f` toggles project search
+- Mainframe Settings → Features → Media player lists mpv/yt-dlp/spotify_player with truthful status
+- `cmd-shift-m` opens the player; `ctrl-cmd-m` the now-playing overlay (Linux)

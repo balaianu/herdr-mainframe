@@ -5,7 +5,7 @@ import { appHome, layout, readTextFile, run, shared, setShared, watchFolder } fr
 
 const KEY = "powertools.features";
 const blocks = [
-  ["spotify_mini", "spotify-status", "spotify-mini"],
+  ["now_playing", "spotify-status", "mainframe-now-playing"],
   ["machine_stats", "mainframe-machine-stats", "mainframe-machine-stats"],
   ["agent_usage", "usage-side", "mainframe-agent-usage"],
 ];
@@ -26,8 +26,10 @@ export async function importFeatures() {
   const text = await readTextFile(appHome() + "/settings.json");
   const old = JSON.parse(text ?? "{}")?.layouts?.[name] ?? {};
   const prefs = {};
-  for (const key of ["spotify_mini", "machine_stats", "agent_usage", "container_discovery"]) {
-    if (typeof old[key] === "boolean") prefs[key] = old[key];
+  for (const key of ["now_playing", "machine_stats", "agent_usage", "container_discovery"]) {
+    const legacy = key === "now_playing" ? old.spotify_mini : undefined;
+    const value = typeof old[key] === "boolean" ? old[key] : legacy;
+    if (typeof value === "boolean") prefs[key] = value;
   }
   if (["10", "30", "60"].includes(old.stats_interval)) prefs.stats_interval = old.stats_interval;
   if (shared(KEY) == null && shared("layout") === name) setShared(KEY, prefs);
@@ -36,18 +38,21 @@ export async function importFeatures() {
 // Only check a manifest for a block whose visibility needs to change. Missing
 // blocks reject both show and hide, even when a saved Show click exists.
 export async function syncBlocks() {
-  const mac = ["darwin", "macos"].includes(platform());
   const name = shared("layout");
-  const prefs = shared(KEY);
-  if (!prefs) return false;
+  const saved = shared(KEY);
+  // importFeatures seeds {} on a fresh install: truthy, and every feature defaults
+  // to enabled — the guard is absence, not emptiness, or no block ever appears.
+  if (!saved) return false;
+  const prefs = { ...saved };
+  if (prefs.now_playing == null && prefs.spotify_mini != null) prefs.now_playing = prefs.spotify_mini;
   const tree = layout();
   const missing = await Promise.all(blocks.map(async ([key, id, mod]) => {
     const block = find(tree, id);
-    const supported = key !== "spotify_mini" || mac;
+    const supported = key !== "now_playing" || platform() === "linux";
     const on = supported && prefs[key] !== false;
     if (block?.content?.mod !== mod || Boolean(block.hidden) !== on) return;
     const manifest = await readTextFile(appHome() + "/mods/" + mod + "/mod.json").catch(() => null);
-    if (shared("layout") !== name || (supported && shared(KEY)?.[key] !== false) !== on) return;
+    if (shared("layout") !== name || (supported && (shared(KEY)?.[key] ?? (key === "now_playing" ? shared(KEY)?.spotify_mini : undefined)) !== false) !== on) return;
     if (manifest == null) return on;
     run(on ? "layout.show" : "layout.hide", { id });
   }));

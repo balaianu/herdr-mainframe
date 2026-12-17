@@ -17,7 +17,21 @@
     "cmd-shift-f": "mainframe-project-search.toggle",
     "f4": "mainframe-project-search.next",
     "shift-f4": "mainframe-project-search.prev",
-    "cmd-z": "mainframe-file-explorer.undo"
+    "cmd-z": "mainframe-file-explorer.undo",
+    "ctrl-cmd-m": {
+      "command": "mod.open",
+      "args": {
+        "name": "mainframe-now-playing"
+      }
+    },
+    "ctrl-cmd-p": "mainframe-now-playing.toggle",
+    "ctrl-cmd-left": "mainframe-now-playing.previous",
+    "ctrl-cmd-right": "mainframe-now-playing.next",
+    "ctrl-cmd-up": "mainframe-now-playing.louder",
+    "ctrl-cmd-down": "mainframe-now-playing.quieter",
+    "cmd-shift-m": "mod.open:mainframe-player",
+    "cmd-alt-p": "mainframe-player.toggle",
+    "cmd-alt-n": "mainframe-player.next"
   },
   "mod:mainframe-project-search": {
     "alt-up": "mainframe-project-search.older",
