@@ -28,7 +28,7 @@ export function classicMain(p) {
 
   const head = header(t, "⌁ DECK")
     .child(chevrons(t, s.playing))
-    .child(div().flex_1().min_w(0).truncate().font_family(HUD).font_semibold().text_size(12).text_color(t.foreground).child("AUDIO"))
+    .child(div().flex_1())
     .child(lamp(t, state[0], state[1]))
     .child(key(t, "skin", "SKIN", (cx) => p.nextSkin(cx), false, "Next skin"))
     .child(key(t, "store", "STORE", () => p.openStore(), false, "Skin store"))
