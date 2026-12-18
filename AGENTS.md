@@ -4,6 +4,43 @@ A fork-family derivative of Herdr Power Tools, packaged as one installable
 (`packages/mainframe/`). Read `PORTING.md` before touching any forked mod —
 it says what descends from what and how ports flow.
 
+## The mods
+
+**Before changing a mod, or saying how it works, read its notes in full.** They live in
+`docs/agents/` — inherited culture from upstream powertools. Each says what the mod is, what
+each of its files does, where its state lives, and the behavior to preserve. Forked mods
+document only the delta and point at the upstream note (in the reference clone) for shared
+behavior. **Keep the notes true**: a change to what a mod does, where its state lives, or
+something under its "Behavior to preserve" goes into its notes in the same change. A new mod
+gets a file and a row here.
+
+| Mod | What it is | Notes |
+|---|---|---|
+| `mainframe-strip` | The HUD strips: where you are, what just happened, the activity ticker, the machine readout behind the barcode | `docs/agents/mainframe-strip.md` |
+| `mainframe-menu` | Context menus for pane/tab/space/global targets, keyboard-first | `docs/agents/mainframe-menu.md` |
+| `mainframe-pane` | The pane header: index plate, program in caps, path readout, status lamp, agent glyphs | `docs/agents/mainframe-pane.md` |
+| `mainframe-status` | The status-bar HUD: input-needed pulse, clickable agent tallies, clock | `docs/agents/mainframe-status.md` |
+| `mainframe-player` | The deck: a retro music window — YouTube, Spotify links and local files through mpv, `.wsz`-skinnable | `docs/agents/mainframe-player.md` |
+| `mainframe-now-playing` | The MPRIS now-playing strip and player for the status row — Spotify desktop, browsers, VLC, the deck itself | `docs/agents/mainframe-now-playing.md` |
+| `mainframe-image-viewer` | One image file fit or zoomed, opened by the Files panel | `docs/agents/mainframe-image-viewer.md` |
+| `mainframe-spaces-sidebar` | The spaces sidebar: NODE rows, SIGNAL LOST badges, machine stats rows | `docs/agents/mainframe-spaces-sidebar.md` |
+| `mainframe-machine-stats` | CPU/GPU/RAM/disk/power/temperature collection feeding the sidebar | `docs/agents/mainframe-machine-stats.md` |
+| `mainframe-agent-usage` | AI agent limits and usage — dialog, settings, sidebar widget; the Devin CLI collector is ours | `docs/agents/mainframe-agent-usage.md` |
+| `mainframe-file-explorer` | The Files panel plus the media transplant: audio bar, video, image routing — autoplay never as a side effect | `docs/agents/mainframe-file-explorer.md` |
+| `mainframe-git-diff` | The diff pane opened by the Git panel | `docs/agents/mainframe-git-diff.md` |
+| `mainframe-git-panel` | The Git panel, in the place of Herdr's `changes` | `docs/agents/mainframe-git-panel.md` |
+| `mainframe-hide-names` | Stealth mode: made-up names everywhere while `names.hidden` is set | `docs/agents/mainframe-hide-names.md` |
+| `mainframe-side-names`, `mainframe-tabs-names`, `mainframe-toast-names` | Hide-Names coverage for sidebar, tab bar and toasts | `docs/agents/mainframe-hide-names.md`, `docs/agents/mainframe-side-names.md`, `docs/agents/mainframe-tabs-names.md`, `docs/agents/mainframe-toast-names.md` |
+| `mainframe-mark-agents-unread` | The agents list where an idle agent can be marked unread | `docs/agents/mainframe-mark-agents-unread.md` |
+| `mainframe-pane-menu` | The terminal right-click menu with Equalize panes | `docs/agents/mainframe-pane-menu.md` |
+| `mainframe-project-search` | Search and replace in every file of the project | `docs/agents/mainframe-project-search.md` |
+| `mainframe-quick-actions` | The quick-actions launcher; action tabs queue last (deliberate patch) | `docs/agents/mainframe-quick-actions.md` |
+| `mainframe-settings` | The preferences dialog: features, probes, media dependency rows, the version footer | `docs/agents/mainframe-settings.md` |
+
+The docs tooling — `check-shared.py`, `post-install.py`, the test harness and its
+import-stripping trap — is documented in `docs/agents/tooling.md`.
+
+
 ## Invariants that bite when broken
 
 - `stats-row.js` exists in both `mainframe-machine-stats` and `mainframe-spaces-sidebar` —

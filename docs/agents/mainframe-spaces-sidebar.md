@@ -1,0 +1,11 @@
+# mainframe-spaces-sidebar
+
+The spaces sidebar — heavy fork of upstream `packages/spaces-sidebar` (upstream note: `docs/agents/spaces-sidebar.md` in the reference clone). Upstream documents the folders-of-spaces model, the containers rows and the machine stats plumbing; this note covers only the fork's delta.
+
+## The delta
+
+Structure, typography and geometry are rewritten for the mainframe look: `NODE` label rows per machine, `SIGNAL LOST` badges with pulse animation on disconnected machines, dimmed disconnected-machine rows. IBM Plex Mono is hardcoded inline here as in most of the family. `stats-row.js` is a check-shared copy in exactly two mods — this one and `mainframe-machine-stats` — change both or `docs/check-shared.py` fails.
+
+## Behavior to preserve
+
+Upstream's, plus: the fold state per machine group is the person's; agent glyphs appear per agent state when enabled in Mainframe Settings → Features. Hide Names covers every space/machine name this mod draws.
