@@ -2,8 +2,9 @@
 
 Each forked mod descends from an upstream Power Tools package. This file is the
 record of what was ported, when, and up to which upstream commit. The upstream
-reference clone lives beside this repo (`herdr-powertools-upstream`, or fetch
-https://github.com/stefanoginella/herdr-powertools).
+reference clone can live anywhere on the porter's machine — clone
+https://github.com/stefanoginella/herdr-powertools and substitute its path
+for `<upstream>` below.
 
 **Baseline: upstream commit `4121537` (2026-12). All ports current to this commit.**
 
@@ -40,7 +41,7 @@ If a pkg update conflicts, re-apply those four lines.
 
 ## Port-forward ritual (monthly or after upstream movement)
 
-1. `git -C ../herdr-powertools-upstream fetch && git log <baseline>..HEAD` — read what moved
+1. `git -C <upstream> fetch && git -C <upstream> log <baseline>..HEAD` — read what moved
 2. Per commit touching a forked package: skip / port / absorb — record choice here
 3. After any port: `python3 docs/check-shared.py`, `herdr-app check` per touched mod
 4. Update the baseline commit above
