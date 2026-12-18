@@ -10,7 +10,6 @@ A small retro music window — "the deck". Everything plays through mpv: YouTube
 - `panels.js` shares the playlist and equalizer panels between both chromes. `EQ_FREQS`/`EQ_PRESETS` drive mpv's equalizer filter.
 - `store.js` is the built-in skin store (downloads `.wsz` from the museum). `.wsz` skins keep their own colours; only the built-in look is theme-driven.
 - `spotify.js` drives the optional spotify_player tier: `spotify_player` (rust binary, `cargo install`) plus the user's own Spotify developer app. OAuth needs the redirect URI `http://127.0.0.1:8989/login` registered in the Spotify dashboard — exact string, no trailing slash. Playback requires Spotify Premium; free accounts silently fall back to the yt-match path. Port 8989 is single-tenant during login: two concurrent Connect flows race and the second dies with EADDRINUSE.
-- `version.js` is a shared copy of `MF_VERSION` (canonical in `mainframe-settings`).
 
 ## Behavior to preserve
 

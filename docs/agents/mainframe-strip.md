@@ -5,7 +5,7 @@ Thin HUD strips for the Mainframe layout — original work, born in mainframe (n
 ## Files and state
 
 - `main.js` renders the strip and owns the readouts. `collect.js` gathers machine stats per machine; `parse.js` tokenizes. `burn.mjs` is the token-burn rate calculator for the activity ticker.
-- `version.js` is a shared copy of `MF_VERSION` (canonical in `mainframe-settings`) — shown in the barcode-click LOCAL readout, which leads with the version: `LOCAL // v0.3.1 · CPU 12% · …`. Exact-output pins in `strip.test.mjs` interpolate the constant — any format change breaks them on purpose.
+- `version.js` is a shared copy of `MF_VERSION` (canonical in `mainframe-settings`) — shown in the barcode-click LOCAL readout, which leads with the version: `LOCAL // v<version> · CPU 12% · …`. Exact-output pins in `strip.test.mjs` interpolate the constant — any format change breaks them on purpose.
 - The boot line reads `MF·2049 // BOOT · …` — `MF·2049` is the package's brand string; the settings footer echoes it.
 - `alias.js` is a check-shared copy; `sh.js` the Windows-shimmed exec.
 
