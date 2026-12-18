@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.3.2
+
+- The package documents itself: a note per mod in `docs/agents/` — what it is, where its state lives, the behavior to preserve — mirroring upstream's culture
+
 ## v0.3.1
 
 - The mainframe knows its own version: in the barcode-click readout and the Mainframe Settings footer
