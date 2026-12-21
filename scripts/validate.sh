@@ -15,6 +15,9 @@ done < <(find packages -name "*.json" -not -path "*/node_modules/*")
 echo "== shared-file invariant"
 "$PY" docs/check-shared.py || fail=1
 
+echo "== installer tests"
+"$PY" -B -m unittest discover -s docs/tests -p "test_*.py" || fail=1
+
 echo "== test battery"
 pass=0; failed=""
 for t in packages/mainframe/mods/*/[!_]*.test.mjs; do

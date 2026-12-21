@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.0
+
+- Installs are pinned: the README reproduces exactly the tested combination — mainframe at the release tag, leaf dependencies at the tested upstream commit — and plain `pkg.py update` no longer drifts it
+- `docs/update.sh`: the release-to-release mover — re-pins every piece, three-way-updates, re-wires; rolling back is the same shape
+- post-install hardened: the theme lands first and from the clone, each file-editor constant is wired independently, and a constant upstream drifted out from under us costs exactly its one feature — named in the output — never the install
+- README production pass: requirements and per-OS support matrix, upgrading, uninstall, what runs on machines you link, what goes over the network (nothing to us — there is no endpoint of ours), honest support note
+
 ## v0.3.2
 
 - The package documents itself: a note per mod in `docs/agents/` — what it is, where its state lives, the behavior to preserve — mirroring upstream's culture

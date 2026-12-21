@@ -1,6 +1,6 @@
-# docs tooling — check-shared, post-install, the test harness
+# docs tooling — check-shared, post-install, update, the test harness
 
-The `docs/` folder shape is inherited from upstream powertools, which keeps its tooling there too. These three files are the whole kit.
+The `docs/` folder shape is inherited from upstream powertools, which keeps its tooling there too. These files are the whole kit.
 
 ## check-shared.py
 
@@ -8,7 +8,11 @@ The shared-copy invariant guard. Files that exist in multiple mods as byte-ident
 
 ## post-install.py
 
-Installer wiring referenced by the README: applies file-editor's four constant-line edits (the tracked exception — file-editor is NOT vendored, it installs from upstream and carries exactly these edits) and downloads the theme. Idempotent by design; safe to re-run. `--home` targets a scratch `HERDR_APP_HOME` shape for clean-room testing.
+Installer step referenced by the README: places the theme from this clone, then applies file-editor's four constant-line edits (the tracked exception — file-editor is NOT vendored, it installs from upstream and carries exactly these edits). Each step completes on its own; a string that no longer matches is reported with its effect and the script exits 1. Safe to re-run. `--home` targets a scratch `HERDR_APP_HOME` shape for clean-room testing. Tests: `tests/test_post_install.py`, run by validate.sh.
+
+## update.sh
+
+The release-to-release mover, run by users from a checkout at the release they mean to run: `sh docs/update.sh vX.Y.Z`. Re-pins every tracked piece (22 mods + the layout to the tag, the four leaf mods to the upstream sha baked into the script), runs `pkg.py update` (three-way merge), then re-runs post-install.py. **The upstream sha in it is a release artifact**: when the ports move forward (PORTING.md), bump `UPSTREAM_SHA` in the same change — the script a release ships names the combination that release was tested with. Pieces the user never installed are skipped by name; pkg.py refuses nothing.
 
 ## tests/mod-view.mjs
 
