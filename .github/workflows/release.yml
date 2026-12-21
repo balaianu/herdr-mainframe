@@ -1,0 +1,41 @@
+name: release
+
+# Cuts the GitHub release for a version tag, with the notes taken from the
+# tag's own CHANGELOG section. Fires when a v* tag is pushed; the manual
+# trigger backfills a release for a tag that already exists.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: existing tag to cut the release for (e.g. v0.4.0)
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: extract the tag's CHANGELOG section
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          V="${TAG#v}"
+          awk -v v="$V" '$0 == "## v" v { found=1; next } /^## / && found { exit } found' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then
+            echo "no CHANGELOG section found for v$V — refusing to cut an empty release" >&2
+            exit 1
+          fi
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+
+      - name: create the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ env.TAG }}
+        run: gh release create "$TAG" --title "$TAG" --notes-file notes.md --verify-tag
