@@ -70,10 +70,52 @@ class Install(unittest.TestCase):
         self.run_script("uninstall")
         self.assertEqual(self.keys(), before)
 
-    def test_a_broken_keys_file_stops_before_anything_is_written(self):
-        self.write("keys.json", "{")
-        self.assertEqual(self.run_script("install").returncode, 1)
-        self.assertFalse(os.path.exists(self.path("mods")))
+    def test_what_the_person_changes_or_deletes_stays_theirs(self):
+        self.run_script("install")
+        keys = self.keys()
+        ours = [k for k, a in keys["global"].items() if "mainframe-go-to-file" in json.dumps(a) or "mainframe-back-and-forward" in json.dumps(a)]
+        rebound, deleted = ours[0], ours[1]
+        keys["global"][rebound] = json.loads(json.dumps(keys["global"][rebound]).replace("mainframe-", ""))
+        del keys["global"][deleted]
+        self.write("keys.json", json.dumps(keys))
+        for _ in range(2):
+            self.run_script("install")
+            self.assertEqual(self.keys(), keys)
+
+    def test_customised_sections_of_the_old_mods_are_carried_over(self):
+        before = {"mod:file-editor": {"alt-9": "file-editor.save"}}
+        self.write("keys.json", json.dumps(before))
+        self.run_script("install")
+        self.run_script("install")
+        self.assertEqual(self.keys()["mod:mainframe-file-editor"]["alt-9"], "mainframe-file-editor.save")
+        self.assertEqual(self.keys()["mod:file-editor"], before["mod:file-editor"])
+        self.run_script("uninstall")
+        self.assertEqual(self.keys(), before)
+
+    def test_a_damaged_file_stops_before_anything_is_written(self):
+        for rel, text in [("keys.json", "{"), ("keys.json", "[]"), ("keys.json", '{"global": []}'),
+                          ("data/mainframe/install.json", '{"units": []}'),
+                          ("data/mainframe/install.json", '{"units": {"../victim": {}}, "keys": []}')]:
+            with self.subTest(rel=rel, text=text):
+                self.write(rel, text)
+                r = self.run_script("install")
+                self.assertEqual(r.returncode, 1)
+                self.assertNotIn("Traceback", r.stderr)
+                self.assertFalse(os.path.exists(self.path("mods")))
+                os.remove(self.path(*rel.split("/")))
+
+    @unittest.skipIf(sys.platform == "win32", "needs symlinks")
+    def test_links_survive_and_their_targets_are_untouched(self):
+        self.write("dotfiles/keys.json", "{}")
+        os.symlink(self.path("dotfiles", "keys.json"), self.path("keys.json"))
+        self.run_script("install")
+        self.assertTrue(os.path.islink(self.path("keys.json")))
+        os.rename(self.path("mods", "mainframe-strip"), self.path("checkout"))
+        os.symlink(self.path("checkout"), self.path("mods", "mainframe-strip"))
+        r = self.run_script("uninstall")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(os.path.lexists(self.path("mods", "mainframe-strip")))
+        self.assertTrue(os.path.isfile(self.path("checkout", "main.js")))
 
 
 if __name__ == "__main__":

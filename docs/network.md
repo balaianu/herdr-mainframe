@@ -26,6 +26,9 @@ package contacts the author or any endpoint of his. What does move:
 
 - **Install and update**: `git` fetches this repository (or your agent does);
   `mainframe.py` itself downloads nothing.
+- **Usage quotas**: off by default. Turning on an online quota check in the
+  Agent Usage settings lets that agent's own CLI (Codex, Copilot, Antigravity,
+  Devin) contact its service with your account.
 - **Git panel** — the CI failure-review features shell out to the `gh` CLI with
   *your* credentials, only when you use them.
 - **Media playback** — YouTube/Spotify traffic is inherent to playing

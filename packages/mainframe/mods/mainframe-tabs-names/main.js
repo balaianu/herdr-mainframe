@@ -143,7 +143,7 @@ export default class Tabs extends View {
   }
 
   // names: the toolbar and the Git shortcut use the same panel switch. Search opens
-  // through `project-search`, which takes the keyboard; Git is the Changes slot's `git-panel`.
+  // through `mainframe-project-search`, which takes the keyboard; Git is the Changes slot's `mainframe-git-panel`.
   togglePanel(id, cx) {
     const root = layout(), panel = findNode(root, "panel"), body = findNode(panel, "panel-body");
     if (!body) return;
@@ -272,7 +272,7 @@ export default class Tabs extends View {
 
   // The left button went up anywhere in the window. Herdr's window observers run before the
   // bubble handlers of the same release, so this ends the drag a step later, once a tab's
-  // release() has had it (as file-explorer's ended()).
+  // release() has had it (as mainframe-file-explorer's ended()).
   ended(cx) {
     const d = this.drag;
     if (d) cx.timer.after(0, cx => { if (this.drag === d) { this.pressed = null; this.still(cx); } });

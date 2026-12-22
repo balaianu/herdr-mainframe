@@ -8,7 +8,7 @@ The shared-copy invariant guard. Files that exist in multiple mods as byte-ident
 
 ## mainframe.py (repository root)
 
-The one installer: `install` (also the update) and `uninstall`, copying `packages/mainframe/` into the home. It records what it wrote in `data/mainframe/install.json`, saves aside anything that differs from that record before replacing or removing it, never replaces a key binding the person chose, and downloads nothing. `--home` targets a scratch home. Tests: `tests/test_install.py`, run by validate.sh.
+The one installer: `install` (also the update) and `uninstall`, copying `packages/mainframe/` into the home. It records what it wrote in `data/mainframe/install.json`, saves aside anything that differs from that record before replacing or removing it, never replaces a key binding the person chose (each package binding is offered once, recorded in `offered`, so one they change or delete stays theirs), copies bindings from the old Power Tools mod sections the first time, and downloads nothing. `--home` targets a scratch home. Tests: `tests/test_install.py`, run by validate.sh.
 
 ## tests/mod-view.mjs
 

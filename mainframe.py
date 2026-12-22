@@ -6,11 +6,14 @@ Nothing is downloaded. Anything you changed is saved aside before it is replaced
   python3 mainframe.py install     # also updates: get the newer checkout first
   python3 mainframe.py uninstall
 """
-import argparse, hashlib, json, os, shutil, subprocess, sys, time
+import argparse, hashlib, json, os, re, shutil, subprocess, sys, time
 
 PACKAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "packages", "mainframe")
 # Releases up to 0.4 used these as separate Power Tools mods, without the prefix.
 ADOPTED = ("file-editor", "editor-links", "go-to-file", "back-and-forward")
+OLD_NAME = re.compile(r"(?<![\w-])(%s)(?![\w-])" % "|".join(ADOPTED))
+# The install record names what gets moved or deleted, so it may only name these.
+UNIT = re.compile(r"mods/mainframe-[\w-]+|layouts/mainframe\.json|themes/mainframe\.json")
 
 
 def generated(name):
@@ -54,7 +57,31 @@ def read_json(path, fallback):
         return json.load(f)
 
 
+def read_keys(path):
+    keys = read_json(path, {})
+    if not (isinstance(keys, dict) and all(isinstance(v, dict) for v in keys.values())):
+        raise ValueError(f"{path} is not a table of key sections; nothing was changed")
+    return keys
+
+
+def read_record(path):
+    record = read_json(path, None)
+    if record is None:
+        return None
+    try:
+        ok = (all(UNIT.fullmatch(u) and isinstance(f, dict) for u, f in record["units"].items())
+              and all({"section", "key", "action", "previous"} <= set(r) for r in record["keys"])
+              and all(len(pair) == 2 for pair in record.get("offered", [])))
+    except (AttributeError, KeyError, TypeError):
+        ok = False
+    if not ok:
+        raise ValueError(f"{path} is damaged; nothing was changed. Move it aside and install again")
+    return record
+
+
 def write_json(path, value):
+    # A linked file (dotfiles) is written where it lives, not replaced by a plain one.
+    path = os.path.realpath(path)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path + ".tmp", "w", encoding="utf-8") as f:
         json.dump(value, f, indent=2)
@@ -67,7 +94,11 @@ class Home:
         self.root = root
         self.state = os.path.join(root, "data", "mainframe")
         self.record = os.path.join(self.state, "install.json")
-        self.backup = os.path.join(self.state, "backup", time.strftime("%Y%m%d-%H%M%S"))
+        stamp = os.path.join(self.state, "backup", time.strftime("%Y%m%d-%H%M%S"))
+        self.backup, n = stamp, 1
+        while os.path.exists(self.backup):
+            n += 1
+            self.backup = f"{stamp}-{n}"
         self.saved = []
 
     def path(self, unit):
@@ -76,13 +107,15 @@ class Home:
     def take_away(self, unit, recorded):
         """Remove a unit, keeping a copy unless it is exactly what was installed."""
         target = self.path(unit)
-        if not os.path.exists(target):
+        if not os.path.lexists(target):
             return
         if files_of(target) != recorded:
             kept = os.path.join(self.backup, *unit.split("/"))
             os.makedirs(os.path.dirname(kept), exist_ok=True)
             shutil.move(target, kept)
             self.saved.append(unit)
+        elif os.path.islink(target):
+            os.unlink(target)
         elif os.path.isdir(target):
             shutil.rmtree(target)
         else:
@@ -107,40 +140,70 @@ class Home:
         return True
 
 
-def before_adoption(action):
-    text = json.dumps(action)
+def renamed(value, adopting):
+    """A binding or section name, with the mods we took over under their new or old names."""
+    text = json.dumps(value)
+    if adopting:
+        return json.loads(OLD_NAME.sub(r"mainframe-\1", text))
     for name in ADOPTED:
         text = text.replace("mainframe-" + name, name)
     return json.loads(text)
 
 
-def bind(keys, wanted, ours):
-    """Merge the package's bindings into `keys`, never over one the person chose.
-    Returns the records of what is ours now, and the keys left alone."""
+def bind(keys, wanted, ours, offered):
+    """Merge the package's bindings into `keys`. A binding is offered once: what the person
+    then changes or deletes stays theirs.
+    Returns the records of what is ours now, everything offered so far, and the keys left alone."""
     previous = {(r["section"], r["key"]): r for r in ours}
+    seen = {tuple(pair) for pair in offered}
     records, kept = [], []
+
+    def put(section, key, action, before, carried=False):
+        keys.setdefault(section, {})[key] = action
+        records.append({"section": section, "key": key, "action": action, "previous": before,
+                        **({"carried": True} if carried else {})})
+
+    # What the person had under the old mod names, copied over the first time. The old
+    # sections stay for the Power Tools mods they still belong to.
     for section, binds in wanted.items():
-        mine = keys.setdefault(section, {})
+        old_section = renamed(section, adopting=False)
+        if old_section == section:
+            continue
+        for key, action in keys.get(old_section, {}).items():
+            theirs = renamed(action, adopting=True)
+            if (section, key) in seen or key in keys.get(section, {}) or theirs == binds.get(key):
+                continue
+            seen.add((section, key))
+            put(section, key, theirs, None, carried=True)
+    for (section, key), r in list(previous.items()):
+        if r.get("carried"):
+            del previous[(section, key)]
+            if keys.get(section, {}).get(key) == r["action"]:
+                records.append(r)
+
+    for section, binds in wanted.items():
         for key, action in binds.items():
+            if any(r["section"] == section and r["key"] == key for r in records):
+                continue
             old = previous.pop((section, key), None)
-            current = mine.get(key)
-            if current is None:
-                before = None
+            first = (section, key) not in seen
+            seen.add((section, key))
+            current = keys.get(section, {}).get(key)
+            if old and current == old["action"]:
+                put(section, key, action, old["previous"])
+            elif current is None:
+                if first:
+                    put(section, key, action, None)
             elif current == action:
-                if not old and "mainframe-" not in json.dumps(action):
-                    continue
-                before = old["previous"] if old else None
-            elif old and current == old["action"]:
-                before = old["previous"]
-            elif current == before_adoption(action):
-                before = current
+                # Identical and not ours to remove, unless it names our mods.
+                if "mainframe-" in json.dumps(action):
+                    put(section, key, action, old["previous"] if old else None)
+            elif first and current == renamed(action, adopting=False):
+                put(section, key, action, current)
             else:
                 kept.append(f"{key} ({section})")
-                continue
-            mine[key] = action
-            records.append({"section": section, "key": key, "action": action, "previous": before})
     unbind(keys, previous.values())
-    return records, kept
+    return records, sorted(list(pair) for pair in seen), kept
 
 
 def unbind(keys, records):
@@ -163,33 +226,40 @@ def version():
 
 def install(home, check):
     # Read both before touching anything: a broken keys.json must not leave half an install.
-    record = read_json(home.record, {"units": {}, "keys": []})
+    record = read_record(home.record) or {"units": {}, "keys": []}
     keys_path = os.path.join(home.root, "keys.json")
-    keys = read_json(keys_path, {})
+    keys = read_keys(keys_path)
     wanted_keys = read_json(os.path.join(PACKAGE, "keys.json"), {})
 
-    done, changed = {}, 0
+    done, written = {}, []
     for unit in units():
         source = os.path.join(PACKAGE, *unit.split("/"))
         done[unit] = shipped(source)
-        changed += home.put(unit, source, done[unit], record["units"].get(unit))
+        if home.put(unit, source, done[unit], record["units"].get(unit)):
+            written.append(unit)
     for unit in set(record["units"]) - set(done):
         home.take_away(unit, record["units"][unit])
 
-    records, kept = bind(keys, wanted_keys, record["keys"])
+    records, offered, kept = bind(keys, wanted_keys, record["keys"], record.get("offered", []))
     write_json(keys_path, keys)
-    write_json(home.record, {"version": version(), "units": done, "keys": records})
+    write_json(home.record, {"version": version(), "units": done, "keys": records, "offered": offered})
     shutil.rmtree(os.path.join(home.state, "staging"), ignore_errors=True)
 
-    print(f"Mainframe {version()}: {changed} of {len(done)} pieces written to {home.root}")
+    print(f"Mainframe {version()}: {len(written)} of {len(done)} pieces written to {home.root}")
     report(home)
     if kept:
         print("kept your own key bindings for: " + ", ".join(kept))
     failed = []
     app = shutil.which("herdr-app")
     if check and app:
-        for unit in done:
-            if unit.startswith("mods/") and subprocess.run([app, "check", home.path(unit)], capture_output=True).returncode:
+        for unit in written:
+            if not unit.startswith("mods/"):
+                continue
+            try:
+                bad = subprocess.run([app, "check", home.path(unit)], capture_output=True, timeout=60).returncode
+            except subprocess.TimeoutExpired:
+                bad = True
+            if bad:
                 failed.append(unit)
         if failed:
             print("FAILED herdr-app check (is your Herdr app up to date?): " + ", ".join(failed))
@@ -198,12 +268,12 @@ def install(home, check):
 
 
 def uninstall(home):
-    record = read_json(home.record, None)
+    record = read_record(home.record)
     if record is None:
         print(f"nothing to uninstall: no install record in {home.root}")
         return 1
     keys_path = os.path.join(home.root, "keys.json")
-    keys = read_json(keys_path, {})
+    keys = read_keys(keys_path)
     for unit, files in record["units"].items():
         home.take_away(unit, files)
     unbind(keys, record["keys"])

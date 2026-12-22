@@ -102,7 +102,7 @@ To hold or return to a release (0.5.0 or later), fetch its tag and install:
 
 **Coming from 0.4.** Run the two install commands above. The editor, link
 handler, go-to-file and back/forward mods now ship here as `mainframe-*`, their
-key bindings move over, and the editor and go-to-file start with an empty
+bindings you had for them are copied over, and the editor and go-to-file start with an empty
 history. Your Power Tools copies are left alone: remove them if nothing else of
 yours uses them, and don't use `pkg.py remove` on Mainframe pieces any more.
 

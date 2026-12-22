@@ -23,7 +23,7 @@
 // not found"), so callers keep their fallbacks.
 //
 // The same file is in agent-usage, file-explorer, git-diff, git-panel, mainframe-go-to-file, machine-stats,
-// project-search and spaces-sidebar (a mod imports from its own folder only): keep them the same.
+// mainframe-project-search and mainframe-spaces-sidebar (a mod imports from its own folder only): keep them the same.
 import { exec, settings, window } from "herdr";
 
 const BOOT = 'PATH="/usr/bin:$PATH"; MSYS_NO_PATHCONV=1; MSYS2_ARG_CONV_EXCL="*"; '

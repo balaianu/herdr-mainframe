@@ -1,4 +1,4 @@
-// node --test packages/mainframe-back-and-forward/mods/mainframe-back-and-forward/history.test.mjs
+// node --test packages/mainframe/mods/mainframe-back-and-forward/history.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as H from "./history.js";

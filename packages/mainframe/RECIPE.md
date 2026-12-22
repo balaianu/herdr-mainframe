@@ -32,7 +32,7 @@ Every agent status (working, blocked, done, idle) keeps the powertools semantics
 
 Quick Actions (`alt-q`) opens the picker for saved project commands — a fresh install has none; they are the person's own, stored in `data/quick-actions.json`. Action output tabs queue at the END of the tab strip rather than inserting near the front (a mainframe behavioral patch).
 
-Files' "Find in Folder…" goes to the Search panel; the editor's diff and search integration targets the mainframe mods; clicking a file path in a terminal opens it in the editor (the `editor-links` handler at the layout root).
+Files' "Find in Folder…" goes to the Search panel; the editor's diff and search integration targets the mainframe mods; clicking a file path in a terminal opens it in the editor (the `mainframe-editor-links` handler at the layout root).
 
 Hide Names mode (`cmd-shift-h`) redraws names as made-up ones across tabs, sidebar, ticker, status bar, toasts, pane headers and the tab menu, for screenshots and sharing. Terminal, document and side-panel (Files, Search, Git) contents stay real.
 
@@ -44,7 +44,7 @@ Mainframe Settings opens from menus in Files, Search, Spaces and Quick Actions, 
 
 ## Built from
 
-One layout (`layouts/mainframe.json`) and 22 mods under `mods/`, all `mainframe-*`:
+One layout (`layouts/mainframe.json`) and 26 mods under `mods/`, all `mainframe-*`:
 
 - `mainframe-spaces-sidebar`, `mainframe-side-names` — the sidebar and its top/foot chrome
 - `mainframe-machine-stats` — the collector (0 px headless block in the sidebar column)
