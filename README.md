@@ -101,9 +101,10 @@ To hold or return to a release (0.5.0 or later), fetch its tag and install:
 `git -C ~/dev/herdr-mainframe fetch --depth 1 origin tag vX.Y.Z && git -C ~/dev/herdr-mainframe checkout vX.Y.Z`.
 
 **Coming from 0.4.** Run the two install commands above. The editor, link
-handler, go-to-file and back/forward mods now ship here as `mainframe-*`, their
+handler, go-to-file and back/forward mods now ship here as `mainframe-*`, the
 bindings you had for them are copied over, and the editor and go-to-file start with an empty
-history. Your Power Tools copies are left alone: remove them if nothing else of
+history. The first update also saves every 0.4 piece that changed under
+`data/mainframe/backup/`, whether or not you edited it. Your Power Tools copies are left alone: remove them if nothing else of
 yours uses them, and don't use `pkg.py remove` on Mainframe pieces any more.
 
 ## Uninstall
@@ -112,7 +113,9 @@ yours uses them, and don't use `pkg.py remove` on Mainframe pieces any more.
 python3 ~/dev/herdr-mainframe/mainframe.py uninstall
 ```
 
-It removes what it installed and restores the key bindings it moved. Switch to
+It removes what it installed and restores the key bindings it moved. It does not
+bring back copies of Mainframe mods you had before installing; those stay under
+`data/mainframe/backup/`. Switch to
 another layout with `ctrl-shift-l`. If your agent did the install, run the
 installer's `install` once first so it knows what is there. Left for you:
 
