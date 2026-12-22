@@ -33,7 +33,7 @@ import { layout as lanes, TOP, MID } from "./lanes.js";
 
 const MOD = "mainframe-git-panel";
 // The diff pane and the editor: what they read in shared state.
-const DIFF = "mainframe-git-diff", EDITOR = "file-editor";
+const DIFF = "mainframe-git-diff", EDITOR = "mainframe-file-editor";
 const ICON = (name) => `mods/${MOD}/${name}.svg`;
 const CHROME = (name) => `mods/workspace-chrome/${name}.svg`;
 const CLAUDE = "#d97757";

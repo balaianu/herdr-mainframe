@@ -206,7 +206,7 @@ test("the pane lists a file's commits and shows what each changed in it, across 
   // The editor opens the file by the name it has now, not the one it had in the commit shown.
   assert.equal(pane.file().path, "a[1].txt");
   pane.command("edit", cx);
-  assert.equal(shared("file-editor.open").path, `${root}/b[2].txt`);
+  assert.equal(shared("mainframe-file-editor.open").path, `${root}/b[2].txt`);
   // The path given to git is the one asked for, after `--`.
   const logs = calls.filter((a) => a.includes("--follow"));
   assert.equal(logs.length, 1);

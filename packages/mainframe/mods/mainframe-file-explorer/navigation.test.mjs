@@ -32,7 +32,7 @@ test("a file row requests a preview on one click and a permanent tab on double-c
   const host = {
     shared: () => null,
     focused: () => ({ tab: "tab", pane: focusedPane }),
-    panes: () => [{ pane: "pane", tab: "tab", mod: "file-editor" }, { pane: "shell", tab: "tab", mod: null }],
+    panes: () => [{ pane: "pane", tab: "tab", mod: "mainframe-file-editor" }, { pane: "shell", tab: "tab", mod: null }],
     setShared: (key, request) => requests.push([key, request.temporary, request.keep === true]),
     run() {},
   };
@@ -50,7 +50,7 @@ test("a file row requests a preview on one click and a permanent tab on double-c
   panel.drag = { path: "file" };
   panel.release(cx, "another", 1);
   // Only the single click asks the editor to keep the keyboard where it is.
-  assert.deepEqual(requests, [["file-editor.open", true, true], ["file-editor.open", false, false]]);
+  assert.deepEqual(requests, [["mainframe-file-editor.open", true, true], ["mainframe-file-editor.open", false, false]]);
   // The double click that followed ended the single click's taking back.
   timers.forEach(f => f(cx));
   assert.equal(held, false);

@@ -75,7 +75,7 @@ function terminalHistoryTarget(bottom) {
     const m = e.modifiers;
     if (m.alt || m.control || m.shift || m.platform || m.function) return;
     cx.stop_propagation();
-    run(`back-and-forward.${e.button}`);
+    run(`mainframe-back-and-forward.${e.button}`);
   }
 
   // The header spans its pane's width. Herdr clips this transparent hitbox to

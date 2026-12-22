@@ -91,7 +91,7 @@ export default class Tabs extends View {
     this.edges = { left: [], right: [] };
     // names: Hide Names can also be installed without File Editor.
     if (!checking()) cx.spawn(async cx => {
-      this.hasEditor = await readTextFile(`${appHome()}/mods/file-editor/mod.json`).then(text => text != null, () => false);
+      this.hasEditor = await readTextFile(`${appHome()}/mods/mainframe-file-editor/mod.json`).then(text => text != null, () => false);
       if (this.hasEditor) cx.notify();
       for (;;) {
         const command = await nextCommand();
@@ -131,7 +131,7 @@ export default class Tabs extends View {
   // names: the editor restores its files from localStorage keyed by { tab }.
   editorAction(tab, command) {
     const here = panes().filter(p => p.tab === tab);
-    const editor = here.find(p => p.mod === "file-editor");
+    const editor = here.find(p => p.mod === "mainframe-file-editor");
     if (editor) {
       if (command === "open-editor") return run("pane.focus", { pane: editor.pane });
       // Herdr closes the tab when its last pane closes. Keep its editor session reachable.
@@ -139,7 +139,7 @@ export default class Tabs extends View {
       return run("pane.close", { pane: editor.pane });
     }
     const beside = here.find(p => p.focused) ?? here[0];
-    if (beside) run("pane.split", { pane: beside.pane, direction: "right", mod: "file-editor", props: { tab } });
+    if (beside) run("pane.split", { pane: beside.pane, direction: "right", mod: "mainframe-file-editor", props: { tab } });
   }
 
   // names: the toolbar and the Git shortcut use the same panel switch. Search opens
@@ -164,7 +164,7 @@ export default class Tabs extends View {
     localStorage.setItem("panels", JSON.stringify({ ...panels, [space]: value }));
   }
 
-  // names: back-and-forward puts a step's panel back 300 ms after its space switch; the 1 s
+  // names: mainframe-back-and-forward puts a step's panel back 300 ms after its space switch; the 1 s
   // `pending` window below keeps this restore from recording the state it is replacing.
   showPanel(value, cx) {
     const pending = { want: value };
@@ -249,7 +249,7 @@ export default class Tabs extends View {
     if (!d.moving) return;
     if (this.keys.is_focused() && d.pane) {
       run("pane.focus", { pane: d.pane });
-      if (panes().some(p => p.pane === d.pane && p.mod === "file-editor")) run("file-editor.focus");
+      if (panes().some(p => p.pane === d.pane && p.mod === "mainframe-file-editor")) run("mainframe-file-editor.focus");
     }
     cx.notify();
   }
@@ -391,7 +391,7 @@ export default class Tabs extends View {
     const search = findNode(body, "search")?.content?.mod === "mainframe-project-search";
     const git = findNode(body, "changes")?.content?.mod === "mainframe-git-panel";
     const editor = Boolean(this.hasEditor && selected);
-    const editorOpen = editor && allPanes.some(p => p.tab === selected && p.mod === "file-editor");
+    const editorOpen = editor && allPanes.some(p => p.tab === selected && p.mod === "mainframe-file-editor");
     const tools = [
       editor && "editor",
       enabled.includes("files") && "files",

@@ -14,7 +14,7 @@
 // installed again whenever `keys()` says anything else, in any section. A save of keys.json that
 // changes nothing `keys()` shows (a space) drops them until the mod is loaded again.
 //
-// The same file is in go-to-file, project-search and file-editor (a mod imports from its own
+// The same file is in mainframe-go-to-file, project-search and mainframe-file-editor (a mod imports from its own
 // folder only): keep the three the same.
 import { keys } from "herdr";
 

@@ -5,7 +5,7 @@
 // is left out unless asked for, and filters narrow it to some files. In a repository the search
 // runs as the query is typed; elsewhere (a home folder is a lot to read) on Enter.
 //
-// A result opens in the tab's editor (the `file-editor` mod) with the match selected. Drag one
+// A result opens in the tab's editor (the `mainframe-file-editor` mod) with the match selected. Drag one
 // onto a terminal to paste its path; right-click it for more (menu.js). With the replace row
 // open every match shows what it becomes: replace one, a file's, or all of them. The files are
 // written at once, and the last replace can be taken back from here.
@@ -33,7 +33,7 @@ import * as fieldKeys from "./fieldkeys.js";
 
 const MOD = "mainframe-project-search";
 // The mod that shows a file, one pane a tab, and what it reads in shared state (its header).
-const EDITOR = "file-editor";
+const EDITOR = "mainframe-file-editor";
 const ASK = "mainframe-project-search.ask";
 const TOGGLE_ASK = "mainframe-project-search.toggle-ask";
 // Herdr's own: the panels its tab bar counts as enabled (ids of the layout's panel stack).

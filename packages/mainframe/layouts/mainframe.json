@@ -465,7 +465,7 @@
               "id": "back-forward",
               "type": "block",
               "content": {
-                "mod": "back-and-forward"
+                "mod": "mainframe-back-and-forward"
               },
               "size": {
                 "px": 76
@@ -537,7 +537,7 @@
   "preview": "mods/mainframe-settings/layout-preview.svg",
   "terminal_menu": "mainframe-pane-menu",
   "link_handlers": [
-    "editor-links"
+    "mainframe-editor-links"
   ],
   "toast": "mainframe-toast-names",
   "theme": "mainframe",

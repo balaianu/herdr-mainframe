@@ -1,5 +1,5 @@
 // A lazy file browser for the focused pane's folder. A click on a file opens it in the tab's
-// editor, a pane beside the terminals (the `file-editor` mod). The file that editor shows is
+// editor, a pane beside the terminals (the `mainframe-file-editor` mod). The file that editor shows is
 // highlighted, or the closed folder it is in.
 // Each entry has its file type's icon; what its repository ignores is faded, and a folder with
 // changes inside has a dot. Right-click an entry for its diff or external apps, to rename it,
@@ -32,7 +32,7 @@ import { Player, AUDIO, VIDEO, openVideo, sweepCache } from "./media.js";
 
 const MOD = "mainframe-file-explorer";
 // The mod that shows a file, one pane a tab, and what it reads in shared state (its header).
-const EDITOR = "file-editor";
+const EDITOR = "mainframe-file-editor";
 // The Search panel, which its own command shows.
 const SEARCH = "mainframe-project-search";
 const CLEAR = "#00000000";
@@ -590,7 +590,7 @@ export default class Files extends View {
     else if (r.undo) notify({ title: `Moved “${name}” back`, body: `to ${where}` });
   }
 
-  // The editor goes on with a file it has open under its new name: `file-editor.moved`, one
+  // The editor goes on with a file it has open under its new name: `mainframe-file-editor.moved`, one
   // record for every move of a request (`moves`), since a later record replaces it. `from` and
   // `to` are the first move's, for an editor that reads only those. All of one request are on
   // one machine. `at` grows, as the editor takes only a newer record.
@@ -933,7 +933,7 @@ export default class Files extends View {
     cx.notify();
   }
 
-  // Shows a file in the tab's editor: a pane of the `file-editor` mod, split in beside the
+  // Shows a file in the tab's editor: a pane of the `mainframe-file-editor` mod, split in beside the
   // focused pane when the tab has none yet. The editor takes the file from shared state.
   // `aside`: on the editor's other side, which it makes when it has one side only. With `cx`
   // (a single click) the keyboard stays in the tree: the editor is asked to `keep` it, and the
@@ -959,7 +959,7 @@ export default class Files extends View {
     });
   }
 
-  // The row that stands for the file the tab's editor shows (its `file-editor.shown`): the
+  // The row that stands for the file the tab's editor shows (its `mainframe-file-editor.shown`): the
   // file's own, or the closed folder it is in, the topmost one. A path under the folder shown,
   // or null: the tab has no editor, the editor no file, or the file is not under this folder.
   activeFile() {
@@ -1016,7 +1016,7 @@ export default class Files extends View {
       const pane = focused()?.pane;
       if (pane) {
         run("pane.focus", { pane });
-        if (panes().some(p => p.pane === pane && p.mod === EDITOR)) run("file-editor.focus");
+        if (panes().some(p => p.pane === pane && p.mod === EDITOR)) run("mainframe-file-editor.focus");
       }
     } else if (!this.tree.length) return;
     else if (e.key === "down" || e.key === "up") {
@@ -1180,7 +1180,7 @@ export default class Files extends View {
       if (shared("mainframe-file-explorer.reveal")?.at !== reveal.at) return;
       setShared("mainframe-file-explorer.reveal", null);
       if (Date.now() - reveal.at < 10000 && focused()?.tab === reveal.tab &&
-          shared("file-editor.shown")?.[reveal.tab]?.path === reveal.path &&
+          shared("mainframe-file-editor.shown")?.[reveal.tab]?.path === reveal.path &&
           (this.on ?? null) === reveal.on) this.reveal(cx);
     });
     this.tree = [];

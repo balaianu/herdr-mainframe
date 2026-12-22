@@ -306,7 +306,7 @@ test("several moves follow one another, the editor hears of each, and one undo t
   // One record for the request, with every move, the first at its top for older editors.
   assert.equal(moved.length, 1);
   const [key, m] = moved[0];
-  assert.equal(key, "file-editor.moved");
+  assert.equal(key, "mainframe-file-editor.moved");
   assert.deepEqual([m.from, m.to, m.on], ["/p/a", "/p/d/a", null]);
   assert.deepEqual(plain(m.moves), [{ from: "/p/a", to: "/p/d/a" }, { from: "/p/b", to: "/p/d/b" }]);
   assert.deepEqual(plain(toasts), [{ title: "Moved 2 items", body: "to d · ⌘Z to undo" }]);

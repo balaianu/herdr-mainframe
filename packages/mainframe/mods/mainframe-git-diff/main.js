@@ -47,7 +47,7 @@ const MOD = "mainframe-git-diff";
 // The pane's name: a mod pane's own title is its folder's name.
 const TITLE = "Git Diff Viewer";
 const OPEN = `${MOD}.open`;
-const EDITOR = "file-editor";
+const EDITOR = "mainframe-file-editor";
 const ICON = (name) => `mods/${MOD}/${name}.svg`;
 const CHROME = (name) => `mods/workspace-chrome/${name}.svg`;
 // A read writes nothing under .git: the pane watches that folder. And a path is that file and

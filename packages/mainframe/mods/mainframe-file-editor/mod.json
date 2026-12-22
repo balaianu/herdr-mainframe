@@ -1,0 +1,73 @@
+{
+  "place": "none",
+  "title": "Editor",
+  "focusable": true,
+  "palette": [
+    {
+      "title": "Editor: Toggle Preview",
+      "command": "mainframe-file-editor.preview",
+      "group": "Editor",
+      "words": "markdown csv svg html render toggle"
+    },
+    {
+      "title": "Editor: Refresh Preview",
+      "command": "mainframe-file-editor.refresh-preview",
+      "group": "Editor",
+      "words": "reload markdown image"
+    },
+    {
+      "title": "Editor: Open HTML in Browser",
+      "command": "mainframe-file-editor.open-browser",
+      "group": "Editor",
+      "words": "html preview interactive"
+    },
+    {
+      "title": "Editor: Open Link at Cursor",
+      "command": "mainframe-file-editor.open-link",
+      "group": "Editor",
+      "words": "url browser website"
+    },
+    {
+      "title": "Editor: Toggle Line Wrap",
+      "command": "mainframe-file-editor.wrap",
+      "group": "Editor",
+      "words": "soft wrap lines"
+    },
+    {
+      "title": "Editor: Split Right",
+      "command": "mainframe-file-editor.split-right",
+      "group": "Editor",
+      "words": "side by side move other two files"
+    },
+    {
+      "title": "Editor: Split Down",
+      "command": "mainframe-file-editor.split-down",
+      "group": "Editor",
+      "words": "top bottom below move other two files"
+    },
+    {
+      "title": "Editor: Toggle Split Direction",
+      "command": "mainframe-file-editor.rotate",
+      "group": "Editor",
+      "words": "rotate side by side top bottom left right"
+    },
+    {
+      "title": "Editor: Focus Other Side",
+      "command": "mainframe-file-editor.other-side",
+      "group": "Editor",
+      "words": "split switch keyboard left right"
+    },
+    {
+      "title": "Editor: Preview to the Side",
+      "command": "mainframe-file-editor.preview-aside",
+      "group": "Editor",
+      "words": "markdown render split live beside"
+    },
+    {
+      "title": "Reveal Active File in Files",
+      "command": "mainframe-file-editor.reveal",
+      "group": "Editor",
+      "words": "show locate explorer tree"
+    }
+  ]
+}

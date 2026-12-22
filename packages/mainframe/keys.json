@@ -31,7 +31,10 @@
     "ctrl-cmd-down": "mainframe-now-playing.quieter",
     "cmd-shift-m": "mod.open:mainframe-player",
     "cmd-alt-p": "mainframe-player.toggle",
-    "cmd-alt-n": "mainframe-player.next"
+    "cmd-alt-n": "mainframe-player.next",
+    "cmd-o": "mod.open:mainframe-go-to-file",
+    "cmd-shift-left": "mainframe-back-and-forward.back",
+    "cmd-shift-right": "mainframe-back-and-forward.forward"
   },
   "mod:mainframe-project-search": {
     "alt-up": "mainframe-project-search.older",
@@ -47,5 +50,47 @@
     "cmd-alt-c": "mainframe-file-explorer.copy-path",
     "cmd-alt-shift-c": "mainframe-file-explorer.copy-relative-path",
     "cmd-backspace": "mainframe-file-explorer.delete"
+  },
+  "mod:mainframe-file-editor": {
+    "cmd-s": "mainframe-file-editor.save",
+    "ctrl-w": "mainframe-file-editor.close",
+    "cmd-w": "mainframe-file-editor.close",
+    "cmd-f": "mainframe-file-editor.find",
+    "cmd-alt-f": "mainframe-file-editor.replace",
+    "cmd-g": "mainframe-file-editor.find-next",
+    "cmd-shift-g": "mainframe-file-editor.find-prev",
+    "escape": "mainframe-file-editor.escape",
+    "cmd-shift-v": "mainframe-file-editor.preview",
+    "ctrl-shift-v": "mainframe-file-editor.preview",
+    "cmd-b": "mainframe-file-editor.bold",
+    "cmd-i": "mainframe-file-editor.italic",
+    "cmd-e": "mainframe-file-editor.code",
+    "cmd-k": "mainframe-file-editor.link",
+    "cmd-shift-x": "mainframe-file-editor.strike",
+    "cmd-shift-8": "mainframe-file-editor.bullets",
+    "cmd-shift-7": "mainframe-file-editor.numbers",
+    "cmd-shift-9": "mainframe-file-editor.tasks",
+    "cmd-/": "mainframe-file-editor.comment",
+    "alt-up": "mainframe-file-editor.line-up",
+    "alt-down": "mainframe-file-editor.line-down",
+    "cmd-shift-d": "mainframe-file-editor.duplicate",
+    "cmd-d": "mainframe-file-editor.next-same",
+    "alt-f3": "mainframe-file-editor.next-change",
+    "alt-shift-f3": "mainframe-file-editor.prev-change",
+    "cmd-\\": "mainframe-file-editor.split-right",
+    "cmd-alt-\\": "mainframe-file-editor.other-side"
+  },
+  "mod:mainframe-file-editor > Input": {
+    "cmd-f": "mainframe-file-editor.find",
+    "ctrl-w": "mainframe-file-editor.close",
+    "cmd-w": "mainframe-file-editor.close",
+    "cmd-shift-v": "mainframe-file-editor.preview",
+    "cmd-\\": "mainframe-file-editor.split-right",
+    "cmd-alt-\\": "mainframe-file-editor.other-side",
+    "ctrl-shift-v": "mainframe-file-editor.preview"
+  },
+  "mod:mainframe-go-to-file > Input": {
+    "up": "mainframe-go-to-file.up",
+    "down": "mainframe-go-to-file.down"
   }
 }

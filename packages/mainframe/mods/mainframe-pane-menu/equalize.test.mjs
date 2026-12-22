@@ -18,7 +18,7 @@ test("equalizes a row with unequal weights and an older fixed-width pane", () =>
 test("counts all panes in nested splits and qualifies remote split IDs", () => {
   const root = split("row", "row", [
     pane("a"),
-    split("stacked", "column", [pane("b", { weight: 3 }), pane("c", undefined, { mod: "file-editor" })]),
+    split("stacked", "column", [pane("b", { weight: 3 }), pane("c", undefined, { mod: "mainframe-file-editor" })]),
   ]);
   assert.deepEqual(equalizePlan(document(root), { id: "box/space", machine: "box" }, "box/tab", ["box/a", "box/b", "box/c"]), [
     { id: "box/b", weight: 1 },
