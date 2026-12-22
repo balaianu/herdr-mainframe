@@ -1,23 +1,26 @@
 # Herdr Mainframe
 
-A complete, opinionated workspace for [Herdr](https://herdr.dev): phosphor-on-black
-mainframe aesthetics over a full power-tool set — fleet-aware sidebar with per-machine
-sensors, agent usage tracking, git panel and diff review, file explorer, project
-search, quick actions, and a settings dialog, all in one coherent visual system.
+**Turn [Herdr](https://herdr.dev) into a 2049 mainframe: live machine vitals, agent burn rate and a Winamp-skinnable music deck.**
 
-Mainframe is a fork-family derivative of
-[Herdr Power Tools](https://github.com/stefanoginella/herdr-powertools)
-(Apache 2.0 — see NOTICE), restructured so every customized mod lives in the
-`mainframe-*` namespace: upstream packages can be installed beside it without
-collision, and upstream improvements are ported forward deliberately (see
-[PORTING.md](PORTING.md)).
+*A fork-family derivative of [Herdr Power Tools](https://github.com/stefanoginella/herdr-powertools) (Apache 2.0, see [NOTICE](NOTICE)); it installs beside upstream without collision.*
+
+![Mainframe](packages/mainframe/preview.png)
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Version](https://img.shields.io/badge/version-0.4.0-green.svg)](CHANGELOG.md)
 [![validate](https://github.com/balaianu/herdr-mainframe/actions/workflows/validate.yml/badge.svg)](https://github.com/balaianu/herdr-mainframe/actions/workflows/validate.yml)
 [![Buy Me A Coffee](https://img.shields.io/badge/☕-Buy%20Me%20A%20Coffee-yellow)](https://buymeacoffee.com/balaianu)
 
-![Mainframe](packages/mainframe/preview.png)
+One person's daily driver, published as is: the tested combination below is what you get, with [no support promise](#support). Listed in the Herdr gallery and on HerdrMods.
+
+## It has a pulse
+
+- **Agent glyphs that move:** bouncing equalizer bars while working, a breathing block when it needs your input, a glint across a finished one.
+- **`BURN`:** a 30-minute graph of tokens a minute in the top strip, for this computer's Claude Code and Devin. A rate well past the session's best flashes `NEW PEAK`.
+- **`ALL QUIET`:** when the last working agent has been quiet for five seconds, a green line crosses the strip.
+- **`NIGHT SHIFT`:** what the `MF·2049` stamp reads from midnight to six.
+- **The barcode:** click it and the strip types out CPU, GPU, RAM, disk, temperature, power and uptime, with a word about the hour.
+- **`SIGNAL LOST`:** a dropped machine keeps its rows, dimmed, under a pulsing badge.
 
 ## What's in the window
 
@@ -47,10 +50,17 @@ collision, and upstream improvements are ported forward deliberately (see
 | Requirement | Why | Notes |
 |---|---|---|
 | Herdr app **0.1.21+** | the mods are built against its API | tested with app 0.1.21 / hc 0.1.23; Herdr is pre-1.0, so newer versions may drift — see the support note below |
-| [herdr-pkg](https://github.com/manastalukdar/herdr-pkg) | the package manager (`pkg.py` below) | third-party, install it first |
+| [herdr-pkg](https://github.com/manastalukdar/herdr-pkg) | the package manager (`pkg.py` below) | third-party, install it first (commands below); needs Python 3.8+ and `git` |
 | Node.js **22.13+** on the app's `PATH` | usage tracking and the activity ticker | without it those two features stay dark, everything else works |
 | Linux | the supported platform | see the support matrix for macOS / Windows |
 | `mpv`, `yt-dlp`, `ffplay`/`ffmpeg` | media features only, all optional | soft degradation without them — see below |
+
+Install herdr-pkg first, if you don't have it:
+
+```sh
+git clone https://github.com/manastalukdar/herdr-pkg
+python3 herdr-pkg/scripts/install.py
+```
 
 ## Support matrix
 
@@ -70,6 +80,8 @@ Everything is **pinned**: the install below reproduces exactly the tested
 combination, and plain `pkg.py update` will not drift it. Checkout the release
 tag before running anything — the theme installs from the clone, so the clone
 must be the release you mean to run.
+
+**Allow about 25 minutes.** Step 1 fetches files from GitHub one at a time, most of them the file explorer's icons, so it looks stuck while it is still working. Logging in with `gh` or setting `GITHUB_TOKEN` avoids GitHub's anonymous rate limit.
 
 ```sh
 P=~/.config/herdr-app/mods/pkg/pkg.py
@@ -102,21 +114,22 @@ read the NOT lines" — everything that could be done was.
 ## Upgrading
 
 Releases are deliberate: your pins hold you on the tested combination until you
-move them. To move, fetch the new release and run the updater from it:
+move them. Read the release notes, then set `V` to the release you want:
 
 ```sh
-git -C ~/dev/herdr-mainframe fetch --tags
-git -C ~/dev/herdr-mainframe checkout v0.5.0   # the release you read the notes for
-sh ~/dev/herdr-mainframe/docs/update.sh v0.5.0
+V=vX.Y.Z
+git -C ~/dev/herdr-mainframe fetch --tags &&
+  git -C ~/dev/herdr-mainframe checkout "$V" &&
+  sh ~/dev/herdr-mainframe/docs/update.sh "$V"
 ```
 
 `update.sh` re-pins every mainframe piece to the tag and the leaf dependencies
 to the upstream commit that release was tested with, runs `pkg.py update`
 (three-way: local edits are merged, never overwritten), and re-runs
-`post-install.py` so the file-editor wiring and the theme follow.
+`post-install.py` so the file-editor wiring and the theme follow. The script
+in v0.4.0 and earlier also updates your other tracked packages.
 
-Rolling back is the same shape: check out the previous tag and run its
-`update.sh` with that tag.
+Rolling back is the same shape: set `V` to the previous release.
 
 ## Optional media dependencies
 
@@ -156,66 +169,13 @@ echo "ACTION==\"add\", SUBSYSTEM==\"powercap\", KERNEL==\"intel-rapl:0\", RUN+=\
 sudo chmod o+r /sys/class/powercap/intel-rapl:0/energy_uj
 ```
 
-## What runs on your other machines
+## Privacy and your other machines
 
-Herdr is a fleet tool: you can link other machines and see their spaces beside
-yours. Mainframe leans into that, so read this before linking:
-
-- **Machine sensors** — the sidebar's CPU/RAM/disk/power/temperature rows are
-  collected by running small read-only shell commands on each linked machine,
-  every few seconds, over Herdr's own channel. Nothing is installed there;
-  nothing is written. Machine sensors can be switched off in Mainframe
-  Settings → Features.
-- **Agent usage** — the usage collector reads the AI tools' own local cache
-  files on each linked machine, and leaves a small scan cache of its own at
-  `~/.cache/herdr-agent-usage` there. It writes nothing else and touches
-  nothing outside the caches it reads.
-
-Both behaviors are inherent to features you can switch off per-machine — but
-they run on machines you link by default, so they are disclosed here rather
-than discovered by you.
-
-## What goes over the network
-
-There is **no telemetry, no analytics, no phoning home** — nothing in this
-package contacts the author or any endpoint of his. What does move:
-
-- **herdr-pkg** — the installer itself talks to the GitHub API, on install and
-  update only.
-- **Git panel** — the CI failure-review features shell out to the `gh` CLI with
-  *your* credentials, only when you use them.
-- **Media playback** — YouTube/Spotify traffic is inherent to playing
-  YouTube/Spotify. The Winamp skin museum (`api.webamp.org`) is contacted only
-  if you browse skins. Album art is fetched with `curl` from the art URL the
-  player itself advertises (http/https only, size-capped).
-- **Nothing else.** No feature phones out as a side effect of the window being
-  open.
+**No telemetry, no analytics, no phoning home:** nothing in this package contacts the author. Machine sensors and agent usage do run read-only commands on machines you link, on by default, and usage leaves a scan cache there. [What runs where and what goes over the network](docs/network.md).
 
 ## Uninstall
 
-Switch to another layout first (`ctrl-shift-l`). Then:
-
-```sh
-P=~/.config/herdr-app/mods/pkg/pkg.py
-for m in mainframe-agent-usage mainframe-file-explorer mainframe-git-diff mainframe-git-panel mainframe-hide-names mainframe-image-viewer mainframe-machine-stats mainframe-mark-agents-unread mainframe-menu mainframe-now-playing mainframe-pane mainframe-pane-menu mainframe-player mainframe-project-search mainframe-quick-actions mainframe-settings mainframe-side-names mainframe-spaces-sidebar mainframe-status mainframe-strip mainframe-tabs-names mainframe-toast-names; do
-  python3 $P remove "$m"
-done
-python3 $P remove mainframe --kind layout --force
-```
-
-`pkg.py` moves everything to `data/removed/` rather than deleting, unbinds the
-keys it bound, and leaves the rest for you to keep or clean:
-
-- `themes/mainframe.json` (delete by hand if unwanted)
-- the mods' `data/` directories — your quick-actions library lives at
-  `data/quick-actions.json`; rescue it first if you filled it
-- the leaf dependencies (`file-editor` and friends), if you only installed them
-  for Mainframe — remove them the same way. file-editor's four wiring constants
-  become inert once the mainframe mods are gone
-- the scan caches at `~/.cache/herdr-agent-usage` on machines you linked
-- the Claude Code `statusLine` entry in `~/.claude/settings.json`, if you added
-  it (harmless — the helper simply stops being read)
-- the udev rule, if you added it
+Switch layouts, then remove the pieces with `pkg.py`: [full steps and what stays behind](docs/uninstall.md).
 
 ## Support
 
@@ -233,6 +193,7 @@ per the matrix.
 - `packages/mainframe/` — the installable package (mods, layout, theme, keys, recipe)
 - `docs/post-install.py` — theme placement + file-editor wiring, safe to re-run
 - `docs/update.sh` — the release-to-release mover
+- `docs/network.md`, `docs/uninstall.md` — what runs where, and how to remove it
 - `docs/check-shared.py` — the shared-file invariant guard; run after any edit
 - `PORTING.md` — provenance ledger: what descends from what, to which upstream commit
 - `LICENSE`, `NOTICE` — Apache 2.0, attribution chain

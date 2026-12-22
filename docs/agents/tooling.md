@@ -12,7 +12,7 @@ Installer step referenced by the README: places the theme from this clone, then 
 
 ## update.sh
 
-The release-to-release mover, run by users from a checkout at the release they mean to run: `sh docs/update.sh vX.Y.Z`. Re-pins every tracked piece (22 mods + the layout to the tag, the four leaf mods to the upstream sha baked into the script), runs `pkg.py update` (three-way merge), then re-runs post-install.py. **The upstream sha in it is a release artifact**: when the ports move forward (PORTING.md), bump `UPSTREAM_SHA` in the same change — the script a release ships names the combination that release was tested with. Pieces the user never installed are skipped by name; pkg.py refuses nothing.
+The release-to-release mover, run by users from a checkout at the release they mean to run: `sh docs/update.sh vX.Y.Z`. Re-pins every tracked piece (22 mods + the layout to the tag, the four leaf mods to the upstream sha baked into the script), runs `pkg.py update` on exactly the pieces it pinned (three-way merge; a bare `update` would move the user's other packages), then re-runs post-install.py. **The upstream sha in it is a release artifact**: when the ports move forward (PORTING.md), bump `UPSTREAM_SHA` in the same change — the script a release ships names the combination that release was tested with. Pieces the user never installed are skipped by name. pkg.py exits 0 even when it refuses, so the script reads its `--json` answer. Tests: `tests/test_update.py`.
 
 ## tests/mod-view.mjs
 

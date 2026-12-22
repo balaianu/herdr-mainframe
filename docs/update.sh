@@ -33,10 +33,14 @@ if [ ! -f "$PKG" ]; then
     exit 2
 fi
 
+# pkg.py exits 0 even when it refuses, so only its JSON tells a pin from a skip.
+PINNED=""
 pin() {
-    out=$(python3 "$PKG" pin "$1" "$2" 2>&1) &&
-        echo "pin: $1 -> $2" ||
-        echo "pin: $1 SKIPPED ($out)"
+    out=$(python3 "$PKG" --json pin "$1" "$2" 2>&1)
+    case $out in
+        *'"ok": true'*) echo "pin: $1 -> $2"; PINNED="$PINNED $1" ;;
+        *) echo "pin: $1 SKIPPED ($out)" ;;
+    esac
 }
 
 for m in $MAINFRAME_MODS; do pin "$m" "$TAG"; done
@@ -45,7 +49,13 @@ for m in $LEAF_MODS; do pin "$m" "$UPSTREAM_SHA"; done
 
 echo
 echo "updating (three-way; local edits are merged, never overwritten):"
-python3 "$PKG" update || echo "update reported problems — read its output before continuing"
+# A bare `update` would move every package the user tracks, not only Mainframe's.
+if [ -z "$PINNED" ]; then
+    echo "nothing pinned, so nothing updated" >&2
+    exit 1
+fi
+# shellcheck disable=SC2086
+python3 "$PKG" update $PINNED || echo "update reported problems — read its output before continuing"
 
 echo
 python3 "$HERE/post-install.py"
