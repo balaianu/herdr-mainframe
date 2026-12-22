@@ -53,6 +53,7 @@ One person's daily driver, published as is: the tested combination below is what
 | Linux | the supported platform | see the support matrix for macOS / Windows |
 | Python 3.8+ and `git` | the installer script | not needed if your agent does the install |
 | Node.js **22.13+** on the app's `PATH` | usage tracking and the activity ticker | without it those two stay dark, everything else works |
+| [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`) | Search panel and Go to File | without it those two say it is missing |
 | `mpv`, `yt-dlp`, `ffplay`/`ffmpeg` | media features only, all optional | soft degradation without them, see below |
 
 ## Support matrix
