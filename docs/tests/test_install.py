@@ -37,6 +37,8 @@ class Install(unittest.TestCase):
         self.assertTrue(os.path.isfile(self.path("layouts", "mainframe.json")))
         self.assertTrue(os.path.isfile(self.path("themes", "mainframe.json")))
         self.assertFalse([n for n in os.listdir(self.path("mods", "mainframe-strip")) if n.endswith(".test.mjs")])
+        self.write("mods/mainframe-strip/jsconfig.json", "{}")
+        self.write("mods/mainframe-strip/herdr.d.ts", "")
         self.assertIn("0 of", self.run_script("install").stdout)
         self.assertEqual(self.run_script("uninstall").returncode, 0)
         self.assertEqual(os.listdir(self.path("mods")), ["other"])

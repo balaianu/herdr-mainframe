@@ -13,6 +13,11 @@ PACKAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "packages", "
 ADOPTED = ("file-editor", "editor-links", "go-to-file", "back-and-forward")
 
 
+def generated(name):
+    # The app writes these into a mod folder itself: not the person's edit, not ours to ship.
+    return name == "jsconfig.json" or name.endswith(".d.ts")
+
+
 def files_of(path):
     """{relative path: sha256} of a file, or of every file under a folder ("" names a lone file)."""
     def digest(p):
@@ -24,6 +29,8 @@ def files_of(path):
     for root, dirs, names in os.walk(path):
         dirs[:] = [d for d in dirs if d != "__pycache__"]
         for n in names:
+            if generated(n):
+                continue
             p = os.path.join(root, n)
             out[os.path.relpath(p, path).replace(os.sep, "/")] = digest(p)
     return out
