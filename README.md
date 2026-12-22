@@ -7,7 +7,7 @@
 ![Mainframe](packages/mainframe/preview.png)
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
-[![Version](https://img.shields.io/badge/version-0.4.0-green.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.5.0-green.svg)](CHANGELOG.md)
 [![validate](https://github.com/balaianu/herdr-mainframe/actions/workflows/validate.yml/badge.svg)](https://github.com/balaianu/herdr-mainframe/actions/workflows/validate.yml)
 [![Buy Me A Coffee](https://img.shields.io/badge/☕-Buy%20Me%20A%20Coffee-yellow)](https://buymeacoffee.com/balaianu)
 
@@ -49,18 +49,11 @@ One person's daily driver, published as is: the tested combination below is what
 
 | Requirement | Why | Notes |
 |---|---|---|
-| Herdr app **0.1.21+** | the mods are built against its API | tested with app 0.1.21 / hc 0.1.23; Herdr is pre-1.0, so newer versions may drift — see the support note below |
-| [herdr-pkg](https://github.com/manastalukdar/herdr-pkg) | the package manager (`pkg.py` below) | third-party, install it first (commands below); needs Python 3.8+ and `git` |
-| Node.js **22.13+** on the app's `PATH` | usage tracking and the activity ticker | without it those two features stay dark, everything else works |
+| Herdr app **0.1.21+** | the mods are built against its API | tested with app 0.1.21 / hc 0.1.23; Herdr is pre-1.0, so newer versions may drift, see the [support note](#support) |
 | Linux | the supported platform | see the support matrix for macOS / Windows |
-| `mpv`, `yt-dlp`, `ffplay`/`ffmpeg` | media features only, all optional | soft degradation without them — see below |
-
-Install herdr-pkg first, if you don't have it:
-
-```sh
-git clone https://github.com/manastalukdar/herdr-pkg
-python3 herdr-pkg/scripts/install.py
-```
+| Python 3.8+ and `git` | the installer script | not needed if your agent does the install |
+| Node.js **22.13+** on the app's `PATH` | usage tracking and the activity ticker | without it those two stay dark, everything else works |
+| `mpv`, `yt-dlp`, `ffplay`/`ffmpeg` | media features only, all optional | soft degradation without them, see below |
 
 ## Support matrix
 
@@ -76,60 +69,55 @@ modifier) and untested outside the author's setup; they merge non-destructively
 
 ## Install
 
-Everything is **pinned**: the install below reproduces exactly the tested
-combination, and plain `pkg.py update` will not drift it. Checkout the release
-tag before running anything — the theme installs from the clone, so the clone
-must be the release you mean to run.
+Everything is in this repository: all the mods, the layout, the theme, the fonts
+and the key bindings. Nothing else to install first.
 
-**Allow about 25 minutes.** Step 1 fetches files from GitHub one at a time, most of them the file explorer's icons, so it looks stuck while it is still working. Logging in with `gh` or setting `GITHUB_TOKEN` avoids GitHub's anonymous rate limit.
+**Ask your agent**, the Herdr way:
+
+> Add the layout from https://github.com/balaianu/herdr-mainframe/tree/main/packages/mainframe
+
+**Or run the installer**, which takes seconds and no agent:
 
 ```sh
-P=~/.config/herdr-app/mods/pkg/pkg.py
-V=v0.4.0
-
-# 0. clone this repo at the release — post-install.py, update.sh and the theme ship in it
-git clone https://github.com/balaianu/herdr-mainframe ~/dev/herdr-mainframe
-git -C ~/dev/herdr-mainframe checkout $V
-
-# 1. mainframe itself — 22 mods, the layout, the keys, pinned to the release
-python3 $P install balaianu/herdr-mainframe/packages/mainframe --ref $V --yes
-
-# 2. leaf dependencies from upstream Power Tools (unedited, pinned to the tested commit;
-#    editor-links rides along inside file-editor's package)
-for p in file-editor go-to-file back-and-forward; do
-  python3 $P install stefanoginella/herdr-powertools/packages/$p --ref 4121537c5b59a4ec02b8a81826afa686c9388a47 --yes
-done
-
-# 3. post-install: places the theme and wires file-editor's four integration constants
-python3 ~/dev/herdr-mainframe/docs/post-install.py
+git clone --depth 1 https://github.com/balaianu/herdr-mainframe ~/dev/herdr-mainframe
+python3 ~/dev/herdr-mainframe/mainframe.py install
 ```
 
 Then `ctrl-shift-l` or `layout.switch` to **mainframe**.
 
-`post-install.py` never fails the install over wiring: the theme lands first,
-then each constant that still matches upstream is wired and each that no longer
-does is reported by name, with the feature it costs. Exit 1 means "incomplete,
-read the NOT lines" — everything that could be done was.
+The installer only copies files. It never replaces a key binding you chose, and
+anything of yours that it would overwrite is saved under
+`data/mainframe/backup/` in your Herdr home first.
 
-## Upgrading
-
-Releases are deliberate: your pins hold you on the tested combination until you
-move them. Read the release notes, then set `V` to the release you want:
+## Update
 
 ```sh
-V=vX.Y.Z
-git -C ~/dev/herdr-mainframe fetch --tags &&
-  git -C ~/dev/herdr-mainframe checkout "$V" &&
-  sh ~/dev/herdr-mainframe/docs/update.sh "$V"
+git -C ~/dev/herdr-mainframe pull
+python3 ~/dev/herdr-mainframe/mainframe.py install
 ```
 
-`update.sh` re-pins every mainframe piece to the tag and the leaf dependencies
-to the upstream commit that release was tested with, runs `pkg.py update`
-(three-way: local edits are merged, never overwritten), and re-runs
-`post-install.py` so the file-editor wiring and the theme follow. The script
-in v0.4.0 and earlier also updates your other tracked packages.
+To hold or return to a release (0.5.0 or later), fetch its tag and install:
+`git -C ~/dev/herdr-mainframe fetch --depth 1 origin tag vX.Y.Z && git -C ~/dev/herdr-mainframe checkout vX.Y.Z`.
 
-Rolling back is the same shape: set `V` to the previous release.
+**Coming from 0.4.** Run the two install commands above. The editor, link
+handler, go-to-file and back/forward mods now ship here as `mainframe-*`, their
+key bindings move over, and the editor and go-to-file start with an empty
+history. Your Power Tools copies are left alone: remove them if nothing else of
+yours uses them, and don't use `pkg.py remove` on Mainframe pieces any more.
+
+## Uninstall
+
+```sh
+python3 ~/dev/herdr-mainframe/mainframe.py uninstall
+```
+
+It removes what it installed and restores the key bindings it moved. Switch to
+another layout with `ctrl-shift-l`. If your agent did the install, run the
+installer's `install` once first so it knows what is there. Left for you:
+
+- your data under `data/` (the quick-actions library is `data/quick-actions.json`)
+- the scan caches at `~/.cache/herdr-agent-usage` on machines you linked
+- the Claude Code `statusLine` entry and the udev rule, if you added them
 
 ## Optional media dependencies
 
@@ -173,10 +161,6 @@ sudo chmod o+r /sys/class/powercap/intel-rapl:0/energy_uj
 
 **No telemetry, no analytics, no phoning home:** nothing in this package contacts the author. Machine sensors and agent usage do run read-only commands on machines you link, on by default, and usage leaves a scan cache there. [What runs where and what goes over the network](docs/network.md).
 
-## Uninstall
-
-Switch layouts, then remove the pieces with `pkg.py`: [full steps and what stays behind](docs/uninstall.md).
-
 ## Support
 
 Published as-is. This is one person's daily-driver setup, shared because it may
@@ -191,9 +175,8 @@ per the matrix.
 ## Repository layout
 
 - `packages/mainframe/` — the installable package (mods, layout, theme, keys, recipe)
-- `docs/post-install.py` — theme placement + file-editor wiring, safe to re-run
-- `docs/update.sh` — the release-to-release mover
-- `docs/network.md`, `docs/uninstall.md` — what runs where, and how to remove it
+- `mainframe.py`: install, update and uninstall
+- `docs/network.md`: what runs where, and what goes over the network
 - `docs/check-shared.py` — the shared-file invariant guard; run after any edit
 - `PORTING.md` — provenance ledger: what descends from what, to which upstream commit
 - `LICENSE`, `NOTICE` — Apache 2.0, attribution chain

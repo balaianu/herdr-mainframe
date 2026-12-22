@@ -27,17 +27,25 @@ for `<upstream>` below.
 | mainframe-settings | packages/powertools-settings | medium fork | detection probes + shared keys repointed; usage panels synced from mainframe-agent-usage |
 | mainframe-menu, mainframe-pane, mainframe-status, mainframe-strip | — | original | born in mainframe, no upstream |
 
-## file-editor: the tracked exception
+## The editor family
 
-`file-editor` is NOT vendored. It installs from upstream and carries exactly
-four constant-line local edits that pkg.py's three-way update merges cleanly:
+Vendored from Power Tools at the baseline commit, so the package installs on its own:
 
-1. `DIFF`/`DIFF_OPEN` constants → `mainframe-git-diff` channel
-2. `SEARCH`/`ASK` constants → `mainframe-project-search` channel
-3. `content.mod` comparison → `mainframe-file-explorer`
-4. reveal channel → `mainframe-file-explorer.reveal`
+| mainframe mod | upstream source | relationship |
+|---|---|---|
+| mainframe-file-editor | packages/file-editor | renamed, plus four wiring constants |
+| mainframe-editor-links | packages/file-editor (nested) | renamed |
+| mainframe-go-to-file | packages/go-to-file | renamed |
+| mainframe-back-and-forward | packages/back-and-forward | renamed |
 
-If a pkg update conflicts, re-apply those four lines.
+The rename is mechanical: every `file-editor`, `editor-links`, `go-to-file` and
+`back-and-forward` name takes the `mainframe-` prefix, in these mods, the family
+mods that call them, the layout and the keys. The four constants in the editor
+point at `mainframe-git-diff` (`DIFF`, `DIFF_OPEN`), `mainframe-project-search`
+(`SEARCH`, `ASK`) and `mainframe-file-explorer` (`content.mod` and the reveal
+channel). Local test changes: the diff-pane test expects the family's name, the
+upstream README screenshot test is dropped, and the remote listing tests are
+skipped without ripgrep.
 
 ## Port-forward ritual (monthly or after upstream movement)
 

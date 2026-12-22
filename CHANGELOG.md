@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.5.0
+
+- Self-contained: the editor, link handler, go-to-file and back/forward ship in the package as `mainframe-*` mods, so nothing else needs installing
+- One installer, `mainframe.py`, installs, updates and uninstalls in seconds by copying files; it keeps your own key bindings and saves your edits aside. It replaces `post-install.py`, `update.sh` and the need for herdr-pkg
+- Or ask your agent to add the layout from the repository folder, as for any shared Herdr layout
+- README: screenshot first, the personality up front, network and remote-machine detail moved to `docs/network.md`
+
 ## v0.4.0
 
 - Installs are pinned: the README reproduces exactly the tested combination — mainframe at the release tag, leaf dependencies at the tested upstream commit — and plain `pkg.py update` no longer drifts it

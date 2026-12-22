@@ -1,0 +1,78 @@
+import json, os, subprocess, sys, tempfile, unittest
+
+SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "mainframe.py")
+
+
+class Install(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = tmp.name
+
+    def path(self, *parts):
+        return os.path.join(self.home, *parts)
+
+    def run_script(self, command):
+        return subprocess.run([sys.executable, "-B", SCRIPT, command, "--home", self.home, "--no-check"],
+                              capture_output=True, text=True)
+
+    def write(self, rel, text):
+        p = self.path(*rel.split("/"))
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def read(self, rel):
+        with open(self.path(*rel.split("/")), encoding="utf-8") as f:
+            return f.read()
+
+    def keys(self):
+        return json.loads(self.read("keys.json"))
+
+    def test_install_rerun_uninstall_leaves_the_home_as_it_was(self):
+        mine = {"global": {"alt-z": "mine"}}
+        self.write("keys.json", json.dumps(mine))
+        self.write("mods/other/main.js", "x")
+        self.assertEqual(self.run_script("install").returncode, 0)
+        self.assertTrue(os.path.isfile(self.path("layouts", "mainframe.json")))
+        self.assertTrue(os.path.isfile(self.path("themes", "mainframe.json")))
+        self.assertFalse([n for n in os.listdir(self.path("mods", "mainframe-strip")) if n.endswith(".test.mjs")])
+        self.assertIn("0 of", self.run_script("install").stdout)
+        self.assertEqual(self.run_script("uninstall").returncode, 0)
+        self.assertEqual(os.listdir(self.path("mods")), ["other"])
+        self.assertEqual(self.keys(), mine)
+        self.assertFalse(os.path.exists(self.path("data", "mainframe", "backup")))
+
+    def test_an_edited_mod_is_saved_before_it_is_replaced(self):
+        self.run_script("install")
+        self.write("mods/mainframe-strip/main.js", "my edit")
+        r = self.run_script("install")
+        self.assertIn("mods/mainframe-strip", r.stdout)
+        self.assertNotEqual(self.read("mods/mainframe-strip/main.js"), "my edit")
+        backup = self.path("data", "mainframe", "backup")
+        with open(os.path.join(backup, os.listdir(backup)[0], "mods", "mainframe-strip", "main.js")) as f:
+            self.assertEqual(f.read(), "my edit")
+
+    def test_own_bindings_win_and_the_old_leaf_bindings_move_and_come_back(self):
+        self.run_script("install")
+        package = self.keys()["global"]
+        leaf = next(k for k, a in package.items() if "mainframe-go-to-file" in json.dumps(a))
+        self.run_script("uninstall")
+        old = json.loads(json.dumps(package[leaf]).replace("mainframe-", ""))
+        before = {"global": {leaf: old, "alt-q": "mine"}}
+        self.write("keys.json", json.dumps(before))
+        r = self.run_script("install")
+        self.assertEqual(self.keys()["global"][leaf], package[leaf])
+        self.assertEqual(self.keys()["global"]["alt-q"], "mine")
+        self.assertIn("alt-q", r.stdout)
+        self.run_script("uninstall")
+        self.assertEqual(self.keys(), before)
+
+    def test_a_broken_keys_file_stops_before_anything_is_written(self):
+        self.write("keys.json", "{")
+        self.assertEqual(self.run_script("install").returncode, 1)
+        self.assertFalse(os.path.exists(self.path("mods")))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -23,6 +23,10 @@ gets a file and a row here.
 | `mainframe-player` | The deck: a retro music window — YouTube, Spotify links and local files through mpv, `.wsz`-skinnable | `docs/agents/mainframe-player.md` |
 | `mainframe-now-playing` | The MPRIS now-playing strip and player for the status row — Spotify desktop, browsers, VLC, the deck itself | `docs/agents/mainframe-now-playing.md` |
 | `mainframe-image-viewer` | One image file fit or zoomed, opened by the Files panel | `docs/agents/mainframe-image-viewer.md` |
+| `mainframe-file-editor` | The editor pane beside the terminals | `docs/agents/mainframe-file-editor.md` |
+| `mainframe-editor-links` | Opens file paths clicked in a terminal in the editor | `docs/agents/mainframe-editor-links.md` |
+| `mainframe-go-to-file` | Open a file of the project by part of its name | `docs/agents/mainframe-go-to-file.md` |
+| `mainframe-back-and-forward` | Back and forward through where you were | `docs/agents/mainframe-back-and-forward.md` |
 | `mainframe-spaces-sidebar` | The spaces sidebar: NODE rows, SIGNAL LOST badges, machine stats rows | `docs/agents/mainframe-spaces-sidebar.md` |
 | `mainframe-machine-stats` | CPU/GPU/RAM/disk/power/temperature collection feeding the sidebar | `docs/agents/mainframe-machine-stats.md` |
 | `mainframe-agent-usage` | AI agent limits and usage — dialog, settings, sidebar widget; the Devin CLI collector is ours | `docs/agents/mainframe-agent-usage.md` |
@@ -37,7 +41,7 @@ gets a file and a row here.
 | `mainframe-quick-actions` | The quick-actions launcher; action tabs queue last (deliberate patch) | `docs/agents/mainframe-quick-actions.md` |
 | `mainframe-settings` | The preferences dialog: features, probes, media dependency rows, the version footer | `docs/agents/mainframe-settings.md` |
 
-The docs tooling — `check-shared.py`, `post-install.py`, the test harness and its
+The docs tooling — `check-shared.py`, the installer tests, the test harness and its
 import-stripping trap — is documented in `docs/agents/tooling.md`.
 
 
@@ -53,7 +57,7 @@ import-stripping trap — is documented in `docs/agents/tooling.md`.
 - Shared-state channels are `mainframe-<mod>.*`. Exceptions inherited from upstream —
   never rename them: `powertools.features`, `names.hidden`, `names.boot`, `space.folders`,
   `space.colors`, `agents.sort`, `agents.unread`, `kanban.panelDialog`, `herdr-mods.disabled`,
-  plus herdr/leaf keys (`layout`, `workspace.panels`, `sidebar.width`, `file-editor.shown`,
+  plus herdr's own keys (`layout`, `workspace.panels`, `sidebar.width`,
   `keybinds.showMac`). Data paths follow the same rule: namespaced where upstream used the
   mod name (`data/mainframe-git-diff`), except `data/quick-actions.json` (the person's
   library — renaming orphans real user data) and `.cache/herdr-agent-usage` on fleet hosts.
@@ -67,8 +71,8 @@ import-stripping trap — is documented in `docs/agents/tooling.md`.
 1. `python3 docs/check-shared.py`
 2. `herdr-app check` every touched mod — never declare done without it
 3. `herdr-app shot` for anything visual; look at the result
-4. Clean-room test before publishing: copy `packages/mainframe/` artifacts + leaf deps into a
-   scratch `HERDR_APP_HOME` shape, re-run checks, run `docs/post-install.py --home` against it
+4. Clean-room test before publishing: `python3 mainframe.py install --home <scratch home>`,
+   then start the app on that home and switch to the layout.
 
 ## Direction of truth
 

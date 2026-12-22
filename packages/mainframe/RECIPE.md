@@ -62,11 +62,13 @@ One layout (`layouts/mainframe.json`) and 22 mods under `mods/`, all `mainframe-
 - `mainframe-player` — the retro music deck (fork of dogebonker/herdr-player, MIT)
 - `mainframe-image-viewer` — the image dialog (from ondrapopik/herdr-files-plus, Apache-2.0); the explorer's media bar comes from the same transplant
 
-Fonts ship inside `mainframe-pane/fonts/` (Iosevka + IBM Plex Mono, OFL — Herdr loads mod `fonts/` dirs at start). The theme ships as `themes/mainframe.json` beside the layout — copy it into the home's `themes/` (pkg.py does not ship themes; `docs/post-install.py` does it).
+Fonts ship inside `mainframe-pane/fonts/` (Iosevka + IBM Plex Mono, OFL; Herdr loads mod `fonts/` dirs at start).
 
-Layout root: `terminal_menu: mainframe-pane-menu`, `toast: mainframe-toast-names`, `link_handlers: [editor-links]`, theme `mainframe`, fonts and padding set at root. The editor flow depends on three upstream leaf mods — `file-editor`, `editor-links`, `go-to-file` — plus `back-and-forward` in the status row; they install from Power Tools unedited (`editor-links` ships inside `file-editor`'s package, so three package installs yield the four mods). `file-editor` carries exactly four constant-line wirings into the family (`docs/post-install.py` applies them; PORTING.md lists them).
+**Adding these files to a home:** copy `layouts/mainframe.json`, every folder in `mods/`, and `themes/mainframe.json` into the same places in the home (the layout needs the theme), then merge `keys.json`. With the whole repository cloned, `python3 mainframe.py install` at its root does all of this.
 
-Shared state channels are namespaced `mainframe-<mod>.*` with deliberate exceptions, all inherited from upstream so integration keeps working — never rename these: keys shared with herdr itself or the leaf mods (`layout`, `workspace.panels`, `sidebar.width`, `file-editor.shown`, `keybinds.showMac`) and keys shared with upstream Power Tools (`powertools.features` — the feature switches, `names.hidden`, `names.boot`, `space.folders`, `space.colors`, `agents.sort`, `agents.unread`, `kanban.panelDialog`, `herdr-mods.disabled`). Data paths are namespaced where upstream used the mod name (`data/mainframe-git-diff`); the exceptions are `data/quick-actions.json` (the person's own action library, kept at the upstream path) and the remote collection cache `.cache/herdr-agent-usage` on fleet hosts.
+Layout root: `terminal_menu: mainframe-pane-menu`, `toast: mainframe-toast-names`, `link_handlers: [mainframe-editor-links]`, theme `mainframe`, fonts and padding set at root. The editor flow is `mainframe-file-editor`, `mainframe-editor-links` and `mainframe-go-to-file`, with `mainframe-back-and-forward` in the status row.
+
+Shared state channels are namespaced `mainframe-<mod>.*` with deliberate exceptions, all inherited from upstream so integration keeps working — never rename these: keys shared with herdr itself (`layout`, `workspace.panels`, `sidebar.width`, `keybinds.showMac`) and keys shared with upstream Power Tools (`powertools.features` — the feature switches, `names.hidden`, `names.boot`, `space.folders`, `space.colors`, `agents.sort`, `agents.unread`, `kanban.panelDialog`, `herdr-mods.disabled`). Data paths are namespaced where upstream used the mod name (`data/mainframe-git-diff`); the exceptions are `data/quick-actions.json` (the person's own action library, kept at the upstream path) and the remote collection cache `.cache/herdr-agent-usage` on fleet hosts.
 
 ## Watch out
 
@@ -81,7 +83,7 @@ Shared state channels are namespaced `mainframe-<mod>.*` with deliberate excepti
 
 ## Done when
 
-- `herdr-app check` passes for all 22 mods
+- `herdr-app check` passes for all 26 mods
 - `python3 docs/check-shared.py` reports all shared copies identical
 - The layout switches to mainframe with no `*.error` files in the home
 - The sidebar shows NODE rows with live stats for the local machine within 10 seconds

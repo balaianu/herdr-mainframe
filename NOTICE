@@ -51,3 +51,12 @@ The media playback additions descend from two further upstreams:
 
 The play/pause/next/previous glyphs in mainframe-now-playing descend from
 Power Tools' spotify-mini (Apache License 2.0), in-family with the rest.
+
+The editor family derives from Power Tools (Apache License 2.0) at commit
+4121537: mainframe-file-editor and mainframe-editor-links (packages/file-editor),
+mainframe-go-to-file and mainframe-back-and-forward (packages/go-to-file and
+packages/back-and-forward; the latter derives from PostHog/herdr, MIT, and its
+license ships in the mod folder). Changes: the mainframe- prefix on mod,
+command and data names, and in the editor four constants that point it at the
+mainframe diff pane, Search panel and Files panel.
+

@@ -24,8 +24,8 @@ than discovered by you.
 There is **no telemetry, no analytics, no phoning home** — nothing in this
 package contacts the author or any endpoint of his. What does move:
 
-- **herdr-pkg** — the installer itself talks to the GitHub API, on install and
-  update only.
+- **Install and update**: `git` fetches this repository (or your agent does);
+  `mainframe.py` itself downloads nothing.
 - **Git panel** — the CI failure-review features shell out to the `gh` CLI with
   *your* credentials, only when you use them.
 - **Media playback** — YouTube/Spotify traffic is inherent to playing
