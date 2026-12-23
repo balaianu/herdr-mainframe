@@ -34,7 +34,8 @@
     "cmd-alt-n": "mainframe-player.next",
     "cmd-o": "mod.open:mainframe-go-to-file",
     "cmd-shift-left": "mainframe-back-and-forward.back",
-    "cmd-shift-right": "mainframe-back-and-forward.forward"
+    "cmd-shift-right": "mainframe-back-and-forward.forward",
+    "ctrl-cmd-d": "mainframe-tabs-names.toggle-database"
   },
   "mod:mainframe-project-search": {
     "alt-up": "mainframe-project-search.older",
