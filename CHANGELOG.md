@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.6.0
 
 - Security: the editor's HTML browser preview serves only web files from the project, and image previews are limited to safe decoders
 - New: an Issues panel for the repository's GitHub issues, and a Database Explorer with its own small helper (Go 1.26 to build)
