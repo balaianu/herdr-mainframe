@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Security: the editor's HTML browser preview serves only web files from the project, and image previews are limited to safe decoders
+- New: an Issues panel for the repository's GitHub issues, and a Database Explorer with its own small helper (Go 1.26 to build)
+- The editor previews Office files and whole HTML pages; file tabs can copy full and relative paths
+- Sidebar: agents can sit under their spaces, with their task lists; custom colors and icons; jump to the next agent that needs you
+- Git panel: GitLab merge requests, pipelines and releases, fork repositories, clearer branch deletion
+- Agent Usage: one row per subscription, forecast hours you can set, and steadier readings
+
 ## v0.5.0
 
 - Self-contained: the editor, link handler, go-to-file and back/forward ship in the package as `mainframe-*` mods, so nothing else needs installing

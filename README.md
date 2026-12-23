@@ -59,6 +59,9 @@ One person's daily driver, published as is: the tested combination below is what
 | Python 3.8+ and `git` | the installer script | not needed if your agent does the install |
 | Node.js **22.13+** on the app's `PATH` | usage tracking and the activity ticker | without it those two stay dark, everything else works |
 | [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`) | Search panel and Go to File | without it those two say it is missing |
+| Poppler or MuPDF, LibreOffice, ImageMagick | the editor's PDF, Office and image previews, all optional | without them it offers an external opener or shows less |
+| Python 3.9+ and a Chromium-family browser | the editor's HTML snapshot preview | optional |
+| `gh`, `glab` (signed in) | Issues, and the Git panel's pull and merge requests | optional |
 | `mpv`, `yt-dlp`, `ffplay`/`ffmpeg` | media features only, all optional | soft degradation without them, see below |
 
 ## Support matrix

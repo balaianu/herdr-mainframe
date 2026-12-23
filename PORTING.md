@@ -6,7 +6,7 @@ reference clone can live anywhere on the porter's machine — clone
 https://github.com/stefanoginella/herdr-powertools and substitute its path
 for `<upstream>` below.
 
-**Baseline: upstream commit `4121537` (2026-12). All ports current to this commit.**
+**Baseline: upstream commit `8af8a82` (2026-12). All ports current to this commit.**
 
 | mainframe mod | upstream source | relationship | notes |
 |---|---|---|---|
@@ -24,13 +24,15 @@ for `<upstream>` below.
 | mainframe-side-names | packages/hide-names (nested) | light fork | visual |
 | mainframe-tabs-names | packages/hide-names (nested) | light fork | visual; editor/git toggle commands |
 | mainframe-toast-names | packages/hide-names (nested) | light fork | visual |
+| mainframe-issues | packages/issues | light fork | prefix, `ISSUES // NN` header, 2 px corners, mono issue numbers |
+| mainframe-database-explorer | packages/database-explorer | light fork | prefix, `DATABASE // name` header, 2 px corners; helper source in `packages/mainframe/helper/database` |
 | mainframe-settings | packages/powertools-settings | medium fork | detection probes + shared keys repointed; usage panels synced from mainframe-agent-usage |
 | mainframe-menu, mainframe-pane, mainframe-status, mainframe-strip | — | original | born in mainframe, no upstream |
 
 ## The editor family
 
-Vendored from Power Tools so the package installs on its own. The editor and
-editor-links are at upstream `8af8a82`, the other two at `4121537`:
+Vendored from Power Tools so the package installs on its own. All four are current
+to `8af8a82` (go-to-file and back-and-forward have no code change since `4121537`):
 
 | mainframe mod | upstream source | relationship |
 |---|---|---|
@@ -50,6 +52,41 @@ is `mainframe-file-explorer.folder` in the editor and in the Files panel.
 upstream README screenshot test is dropped, the copy-path tests load the
 family's Files panel, and the remote listing tests are
 skipped without ripgrep.
+
+## Port ledger: `4121537` to `8af8a82`
+
+**port**: upstream's change is in. **absorb**: taken into something of ours. **skip**: not taken.
+
+| Upstream commits | Area | Choice | Notes |
+|---|---|---|---|
+| 53e0ae9 c821719 2b4ec19 9211d29 6c21a68 | file-editor, editor-links | port | re-vendored; includes the preview asset and decoder restrictions |
+| c821719 | file-explorer | port | by hand: the Files panel publishes its folder |
+| 980caec 304c7c7 1774362 f965a2f 09e7630 1453adf e50feee | git-panel | port | GitLab, forks, branch actions |
+| 355d7cf d9b6b39 7e81971 8d870b7 991618a 7532bdf 55c2f07 | agent-usage | port | Devin re-added at each rewritten point; its daily window is still chosen by `windowMs > DAY_MS` |
+| 49f3d9b | agent-usage | absorb | upstream's fix replaces our local never-lower patch |
+| 630d11a | quick-actions | port | the tab-position patch is untouched |
+| b18642e | machine-stats | port | `parse.js` copy in the strip too |
+| 484187f 24e9585 fb6929d | hide-names, tabs-names | port | |
+| 04b58c2 e700079 a40da63 fb6929d ec8cac7 dc5d913 6e9dc99 95bd9ac | spaces-sidebar | port | see the count column below |
+| edada08 d0f1ed5 04b58c2 a40da63 ec8cac7 | mark-agents-unread | port | row drawing moved to `agent-row.js`, which now carries the family look |
+| 4201bca | go-to, mark-agents-unread | absorb | only `attention.js`, which next-attention needs; the `go-to` package is not carried |
+| cade933 | docs | skip | upstream renames Mark Agents Unread to Agents Sidebar in docs only |
+| 49776ac 7621c31 c10773e 3f17702 | issues | port | vendored at `8af8a82` |
+| 5b698f5 72eafa9 28dbce3 | database-explorer | port | vendored at `8af8a82`, with its Go helper |
+| dd94efd | spotify-mini | skip | mainframe-now-playing is our own MPRIS client, not a port |
+| 439b42b 687d63e 08d7778 42748ed 0bf203f d75cd57 4563d5a 141b506 7c4a864 21158c6 37b3e63 e744abf d52bc39 a84ac5f fcb5158 8af8a82 | upstream docs, screenshots, CI, triage tooling | skip | nothing the package ships |
+
+### Deliberate divergences to keep
+
+- **Agent count beside the mark, not on it.** Upstream sets the count as a badge on a space's mark. A badge there covers the mark that identifies the row in this look, and custom icons made labels drift. Every row has one 18 px mark slot, then a count and glyph column of one width (`statusWidth()`), with or without agents. The upstream badge tests are rewritten to assert the column.
+- `agent-row.js`, `agent-menu.js` and `tasks.js` carry family styling and must stay identical across the two sidebar mods (`check-shared.py`).
+- `agents.test.mjs` supplies stand-ins for the glyph helpers.
+
+### Settings hunks travel with their feature
+
+`powertools-settings` changes are ported in the same change as the feature they serve, by hand where a hunk also names a feature not yet carried. Hunks left without a feature are reviewed at the end of a sync. Merging them wholesale offers switches for mods that are not there.
+
+The two hide-names tests for the Issues block were skipped until the layout gained that block; they run now.
 
 ## Port-forward ritual (monthly or after upstream movement)
 
