@@ -26,6 +26,7 @@ export default class Confirm {
     const t = theme();
     const p = props() ?? {}, c = p.confirm ?? {};
     const discardAll = c.request?.op === "discard-all";
+    const forceDelete = c.request?.op === "branch-delete" && c.request.force === true;
     const blocked = c.untrackedOnly && !this.includeUntracked;
     const button = (id, label, bg, fg, onClick, disabled = false) =>
       h_flex().id(id).h(32).px(14).items_center().rounded(8).border_1().border_color(id === "no" ? t.input : bg).bg(bg).text_color(fg)
@@ -48,7 +49,9 @@ export default class Confirm {
       .rounded(8)
       .bg(t.popover)
       .text_size(13)
-      .child(h_flex().items_center().gap(8).child(div().flex_1().min_w(0).truncate().text_size(15).font_semibold().text_color(t.foreground).child(c.title ?? "Are you sure?")).child(div().flex_none().text_size(11).text_color(t.dim).child("Esc")))
+      .child(h_flex().items_center().gap(8).child(div().flex_1().min_w(0).truncate().text_size(15).font_semibold().text_color(t.foreground)
+        .when(c.request?.op === "branch-delete", (el) => el.id("branch-title").tooltip(c.request.name))
+        .child(c.title ?? "Are you sure?")).child(div().flex_none().text_size(11).text_color(t.dim).child("Esc")))
       .child(div().flex_1().min_h(0).text_color(t.muted).child(c.detail ?? ""))
       .when(discardAll, (el) => el.child(
         Checkbox.new("include-untracked").checked(this.includeUntracked).flex_none()
@@ -68,7 +71,8 @@ export default class Confirm {
           .gap(8)
           .text_size(12)
           .child(button("no", "Cancel", t.raised, t.foreground, () => closeOverlay(p.overlay)))
-          .child(button("yes", c.button ?? "Confirm", t.solid, t.solid_foreground, () => this.yes(), Boolean(blocked))),
+          .child(button("yes", c.button ?? "Confirm", forceDelete ? t.raised : t.solid, forceDelete ? t.ansi1 : t.solid_foreground,
+            (e) => { if (!forceDelete || !(e.click_count > 1)) this.yes(); }, Boolean(blocked))),
       );
   }
 }

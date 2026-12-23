@@ -42,10 +42,91 @@ const fixture = (t) => {
   const { guard, probe } = functionsFrom(source("git-guard"), { exec, sh }, ["guard", "probe"]);
   const { perform } = functionsFrom(source("ops"), { exec, sh, READ, parseStatus, guard, probe }, ["perform"]);
   return {
-    root, git, put,
+    root, git, put, perform,
     discard: includeUntracked => perform({ op: "discard-all", root, on: null, expect, includeUntracked }),
   };
 };
+
+test("Delete Anyway needs a second confirmation and rechecks the original branch tip", async (t) => {
+  const { root, git, perform } = fixture(t);
+  const name = "feat/preview";
+  git("switch", "-c", name);
+  git("commit", "--allow-empty", "-m", "Unmerged work");
+  const sha = git("rev-parse", "HEAD");
+  git("switch", "main");
+  const head = git("rev-parse", "HEAD");
+  let overlay, requested, keydown, click;
+  const make = () => {
+    let id;
+    const el = new Proxy({}, { get: (_, method) => (...args) => {
+      if (method === "id") id = args[0];
+      if (method === "when" && args[0]) args[1](el);
+      if (method === "on_key_down") keydown = args[0];
+      if (method === "on_click" && id === "yes") click = args[0];
+      return el;
+    } });
+    return el;
+  };
+  const cx = { focus_handle: () => ({ focus() {} }), stop_propagation() {}, notify() {} };
+  const host = {
+    div: make, h_flex: make, v_flex: make, theme: () => ({}), props: () => overlay.props,
+    openOverlay: data => { overlay = data; }, closeOverlay() { overlay = null; },
+    ops: { perform, request: data => { requested = data; } }, forgeOf: () => ({}),
+  };
+  const open = () => {
+    const dialog = view(source("confirm"), host);
+    dialog.init(cx);
+    dialog.render();
+  };
+  const { rows } = functionsFrom(source("menu"), host, ["rows"]);
+  const panel = view(source("main"), host);
+  Object.assign(panel, { drafts: new Map(), draftKey: JSON.stringify([null, root]), refresh() {} });
+  rows({ kind: "branch", root, on: null, name, sha, branch: "main", head })
+    .find(row => row.label === "Delete Branch…").act();
+  open();
+  keydown({ key: "enter" }, cx);
+  assert.equal(requested.force, undefined);
+  await panel.act(requested, cx);
+  requested = undefined;
+  assert.equal(panel.busy, null);
+  assert.equal(overlay.props.confirm.button, "Delete Anyway");
+  assert.match(overlay.props.confirm.detail, /may lose commits/);
+  const warning = overlay;
+  open();
+  keydown({ key: "enter", is_held: true }, cx);
+  click({ click_count: 2 });
+  keydown({ key: "escape" }, cx);
+  assert.equal(overlay, null);
+  assert.equal(requested, undefined);
+  assert.equal(git("rev-parse", name), sha);
+
+  overlay = warning;
+  open();
+  click({ click_count: 1 });
+  assert.equal(requested.force, true);
+  git("branch", "-f", name, head);
+  const moved = await perform(requested);
+  assert.ok(moved.error);
+  assert.equal(moved.refresh, true);
+  assert.equal(git("rev-parse", name), head);
+  git("branch", "-f", name, sha);
+  await panel.act(requested, cx);
+  assert.equal(panel.note, null);
+  assert.equal(git("branch", "--list", name), "");
+  assert.equal(git("rev-parse", "HEAD"), head);
+});
+
+test("merged branches delete normally and a checked-out branch gets no override", async (t) => {
+  const { root, git, perform } = fixture(t);
+  const head = git("rev-parse", "HEAD");
+  const remove = name => perform({ op: "branch-delete", root, name, expect: { refs: [[`refs/heads/${name}`, head]] } });
+  git("branch", "merged");
+  assert.equal((await remove("merged")).error, undefined);
+  assert.equal(git("branch", "--list", "merged"), "");
+  const result = await remove("main");
+  assert.ok(result.error);
+  assert.equal(result.unmerged, undefined);
+});
 
 for (const includeUntracked of [false, true]) {
   test(`Discard All is recoverable with untracked files ${includeUntracked ? "included" : "excluded"}`, async (t) => {
@@ -118,7 +199,7 @@ test("Discard All protects ignored files under a deleted tracked path", async (t
 test("Discard All uses the same repository-wide confirmation from each changed file", () => {
   let overlay;
   const openOverlay = data => { overlay = data; };
-  const { rows, any, height } = functionsFrom(source("menu"), { openOverlay }, ["rows", "any", "height"]);
+  const { rows, any, height } = functionsFrom(source("menu"), { openOverlay, forgeOf: () => ({}) }, ["rows", "any", "height"]);
   const panel = view(source("main"), { openOverlay, any, height, focused: () => ({ tab: "test" }) });
   Object.assign(panel, {
     root: "/repo", on: "machine", status: {
@@ -170,7 +251,7 @@ test("the work menu opens a confirmation that opts into untracked files per requ
   const cx = { focus_handle: () => ({ focus() {} }), stop_propagation() {}, notify() {} };
   const host = { div: make, h_flex: make, v_flex: make, svg: make, Checkbox: { new: make },
     theme: () => ({}), closeOverlay() {}, openOverlay: data => { overlay = data; },
-    ops: { request: data => { requested = data; } } };
+    ops: { request: data => { requested = data; } }, forgeOf: () => ({}) };
   const menu = view(source("menu"), { ...host, props: () => ({ menu: {
     kind: "work", root: "/repo", on: "machine", branch: "main", head: "tip", staged: 1, unstaged: 1,
   } }) });

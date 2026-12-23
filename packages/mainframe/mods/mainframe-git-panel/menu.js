@@ -1,8 +1,8 @@
 // The panel's right-click menu, opened as a popup with props { menu: { root, on, branch, head,
-// remotes, hub, kind, … } }. `branch` is the one HEAD is on (null: detached) and `head` its
+// remotes, hub, forge, kind, … } }. `branch` is the one HEAD is on (null: detached) and `head` its
 // commit, as the panel showed them; `remotes` the remotes' names; `hub` the repository's
-// address on GitHub, or null. `kind` says what was clicked, and what else is there:
-//   "commit": { sha, subject, branches?, selected?, run? }  run: its workflow run on GitHub;
+// address on GitHub or GitLab, or null, and `forge` which of them (forge.js). `kind` says what was clicked, and what else is there:
+//   "commit": { sha, subject, branches?, selected?, run? }  run: its workflow run or pipeline;
 //                                               selected: the other commit selected in the graph
 //   "branch": { name, sha, upstream, remote, remoteBranch, ahead, behind, gone, pr? }
 //   "remote": { name ("origin/x"), sha, remote, short, local }   local: a local branch has that name
@@ -26,6 +26,7 @@ import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { props, closeOverlay, openOverlay, theme } from "herdr";
 import * as ops from "./ops.js";
+import { forgeOf } from "./forge.js";
 
 const MOD = "mainframe-git-panel";
 const ROW = 31;
@@ -49,6 +50,7 @@ const stands = (t, s) => h_flex().flex_none().gap(5).items_center().text_size(11
 function rows(m) {
   const out = [];
   const at = { root: m.root, on: m.on };
+  const { WORDS, links } = forgeOf(m.forge);
   const ask = (r) => () => ops.request({ ...at, ...r });
   const copy = (label, text, rule) => ({ label, icon: "copy", rule, act: ask({ op: "copy", text }) });
   const web = (label, url, rule) => ({ label, icon: "open", rule, act: ask({ op: "url", url }) });
@@ -82,9 +84,9 @@ function rows(m) {
     // At the commit HEAD is on, a new branch can be switched to without touching a file.
     out.push({ label: "New Branch Here…", icon: "branch", rule: true, act: naming({ what: "branch", at: m.sha, go: m.sha === m.head }) });
     out.push({ label: "New Tag Here…", icon: "tag", act: naming({ what: "tag", at: m.sha }) });
-    if (m.hub) out.push(web("Open Commit on GitHub", `${m.hub}/commit/${m.sha}`, true));
-    if (m.run?.state === "fail" && m.run.id) out.push({ label: "Show Failed Step…", icon: "graph", act: ask({ op: "failure", run: m.run }) });
-    if (m.run) out.push(web(`Open Workflow Run (${m.run.name})`, m.run.url, !m.hub));
+    if (m.hub) out.push(web(`Open Commit on ${WORDS.name}`, links.commit(m.hub, m.sha), true));
+    if (m.run?.state === "fail" && m.run.id) out.push({ label: `Show ${WORDS.step}…`, icon: "graph", act: ask({ op: "failure", run: m.run }) });
+    if (m.run) out.push(web(m.run.name?.startsWith(WORDS.run) ? `Open ${m.run.name}` : `Open ${WORDS.run} (${m.run.name})`, m.run.url, !m.hub));
   } else if (m.kind === "branch") {
     const current = m.name === m.branch, tip = [[`refs/heads/${m.name}`, m.sha]];
     out.push({ section: m.name });
@@ -104,15 +106,15 @@ function rows(m) {
     out.push(inGraph(true), review("refs/heads/" + m.name));
     out.push({ label: "New Branch from Here…", icon: "branch", act: naming({ what: "branch", at: m.sha, go: current }) });
     out.push(copy("Copy Name", m.name));
-    if (m.pr) out.push(web(`Open Pull Request #${m.pr.number}`, m.pr.url, true));
-    if (m.pr?.failure?.id) out.push({ label: "Show Failed Step…", icon: "graph", act: ask({ op: "failure", run: m.pr.failure }) });
+    if (m.pr) out.push(web(`Open ${WORDS.pull} ${WORDS.sign}${m.pr.number}`, m.pr.url, true));
+    if (m.pr?.failure?.id) out.push({ label: `Show ${WORDS.step}…`, icon: "graph", act: ask({ op: "failure", run: m.pr.failure }) });
     if (!current) out.push({
       label: "Delete Branch…", icon: "trash", rule: true,
       act: confirm({
         title: `Delete the branch “${m.name}”?`,
-        detail: "Only a branch whose commits are in another one is deleted: git refuses otherwise. Nothing on a remote is touched.",
+        detail: "This deletes only the local branch. If Git finds unmerged commits, you’ll be asked again.",
         button: "Delete Branch",
-        request: { ...at, op: "branch-delete", name: m.name, expect: { refs: tip } },
+        request: { ...at, op: "branch-delete", name: m.name, expect: { ...here, refs: [["HEAD", m.head ?? null], ...tip] } },
       }),
     });
   } else if (m.kind === "remote") {
@@ -122,14 +124,15 @@ function rows(m) {
       : { label: `Switch to It as “${m.short}”`, icon: "check", act: ask({ op: "track", name: m.name }) });
     out.push(inGraph(true), review("refs/remotes/" + m.name));
     out.push(copy("Copy Name", m.name));
-    if (m.hub && m.remote === "origin") out.push(web("Open Branch on GitHub", `${m.hub}/tree/${m.short.split("/").map(encodeURIComponent).join("/")}`, true));
+    // A fork's branch is in the fork, also when the marks come from its project.
+    if (m.hub && m.remote === "origin") out.push(web(`Open Branch on ${WORDS.name}`, links.branch(m.hubOrigin ?? m.hub, m.short.split("/").map(encodeURIComponent).join("/")), true));
   } else if (m.kind === "tag") {
     out.push({ section: m.name });
     out.push(inGraph());
     out.push(copy("Copy Name", m.name));
     out.push({ label: "New Branch Here…", icon: "branch", act: naming({ what: "branch", at: m.sha, go: m.sha === m.head }) });
     if (origin) out.push({ label: `Push Tag to ${origin}`, icon: "up", act: ask({ op: "tag-push", name: m.name, remote: origin }) });
-    if (m.hub && m.release) out.push(web("Open Release on GitHub", `${m.hub}/releases/tag/${encodeURIComponent(m.name)}`, true));
+    if (m.hub && m.release) out.push(web(`Open Release on ${WORDS.name}`, links.release(m.hub, encodeURIComponent(m.name)), true));
     out.push({
       label: "Delete Tag…", icon: "trash", rule: true,
       act: confirm({
@@ -206,7 +209,7 @@ function rows(m) {
     out.push({ label: "Fetch", icon: "fetch", act: ask({ op: "fetch" }) });
     if (m.branch) out.push(review("refs/heads/" + m.branch));
     if (m.head) out.push({ label: "New Branch…", icon: "branch", act: naming({ what: "branch", at: m.head, go: true }) });
-    if (m.hub) out.push(web("Open on GitHub", m.hub, true));
+    if (m.hub) out.push(web(`Open on ${WORDS.name}`, m.hub, true));
   }
   return out;
 }

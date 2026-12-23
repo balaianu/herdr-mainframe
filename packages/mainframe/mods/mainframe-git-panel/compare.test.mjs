@@ -46,7 +46,7 @@ const fixture = (t) => {
 
   let sent, overlay, requested, platform = "macos";
   const scrolled = [];
-  const { rows } = functionsFrom(source("menu"), { openOverlay() {}, ops: { request: (r) => { requested = r; } } }, ["rows"]);
+  const { rows } = functionsFrom(source("menu"), { forgeOf: () => ({}), openOverlay() {}, ops: { request: (r) => { requested = r; } } }, ["rows"]);
   const panel = view(source("main"), {
     git, exec, any: () => true, height: () => 100,
     openOverlay: (data) => { overlay = data; },

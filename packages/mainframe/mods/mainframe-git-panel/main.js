@@ -17,14 +17,14 @@
 
 import { View, div, svg, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, TextareaState, Textarea, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, props, openOverlay, nextCommand, run, shared, setShared, layout, checking, window as app } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, props, openOverlay, nextCommand, run, shared, setShared, layout, checking, keys, window as app } from "herdr";
 import Menu, { any, height } from "./menu.js";
 import Naming from "./naming.js";
 import BranchPicker, { missingUpstreamBadge } from "./review-base.js";
 import Confirm from "./confirm.js";
 import Failure from "./failure.js";
 import * as ops from "./ops.js";
-import * as hub from "./hub.js";
+import { forgeOf, repoAt } from "./forge.js";
 import * as git from "./git.js";
 import * as write from "./write.js";
 import * as checkout from "./checkout.js";
@@ -57,7 +57,7 @@ const SPLIT = 0.42, SPLIT_LEAST = 120;
 // How often the timer looks (it does nothing unless something is due), and when a look is due
 // with no word from the folder watch: on this machine, and on another, which has no watch.
 const TICK = 1500, HERE_EVERY = 15000, THERE_EVERY = 8000;
-// GitHub is asked this often, and this often while a workflow runs. A repository that is not
+// GitHub or GitLab is asked this often, and this often while a workflow runs. A repository that is not
 // there is asked about again after a while: a remote may have been added.
 const HUB_EVERY = 60000, HUB_RUNNING = 15000, HUB_AGAIN = 600000;
 const NOTE_FOR = 5000;
@@ -93,8 +93,21 @@ function unwrap(text) {
 const stands = (st) => ({ branch: st.branch, changes: new Set([...st.staged, ...st.unstaged].map((f) => f.path)).size, ahead: st.ahead, behind: st.behind });
 // Modified is amber: changed, not alarming. Red stays for deletions and conflicts.
 const markColor = (t, mark) => (mark === "A" || mark === "U" ? t.ansi2 : mark === "D" || mark === "!" ? t.ansi1 : t.ansi3);
-const checkColor = (t, state) => (state === "fail" ? t.ansi1 : state === "running" ? t.blocked : t.ansi2);
+const checkColor = (t, state) => (state === "fail" ? t.ansi1 : state === "running" ? t.blocked : state === "waiting" ? t.ansi4 : t.ansi2);
 const branchPill = (p) => p.kind === "head" || p.kind === "remote";
+
+// Cmd+Enter (Ctrl+Enter on Windows and Linux) in the commit message. The field itself takes it for
+// a line break, in place of any selected text, and only then says `submit`: a commit made there
+// had that line break in its message. So the key is bound as deep as the field, which then never
+// gets it, and arrives as the command `commit`. Herdr drops every binding when keys.json changes:
+// bound again then (render()).
+let boundKeys = null;
+const keysMoved = () => boundKeys !== JSON.stringify(keys());
+function bindCommit(cx) {
+  if (!keysMoved()) return;
+  cx.bind_keys([{ keystroke: app()?.platform === "macos" ? "cmd-enter" : "ctrl-enter", action: `${MOD}.commit`, context: `mod == ${MOD} > GitCommitMessage > Input` }]);
+  boundKeys = JSON.stringify(keys());
+}
 
 // A mod pane (the diff, the editor) is in no folder: while one has the focus, the panel goes
 // on showing the repository of the terminal that had it before, in that tab. With nothing
@@ -197,8 +210,7 @@ export default class GitPanel extends View {
       this.setDraft(this.draftKey, this.input.value());
       cx.notify();
     });
-    // Enter is a new line: a message has a body. Cmd+Enter commits.
-    this.input.on("submit", (e, cx) => { if (e?.secondary) this.commit(cx); });
+    // Enter is a new line: a message has a body. Cmd+Enter commits (bindCommit()).
     this.input.on("focus", (_e, cx) => { this.typing = true; cx.notify(); });
     this.input.on("blur", (_e, cx) => { this.typing = false; cx.notify(); });
     // The Refs view's filter. `filter` and `hot` (a row's id, drawn as under the pointer) are
@@ -213,6 +225,7 @@ export default class GitPanel extends View {
     this.reset();
     if (typeof p?.hot === "string") this.hot = p.hot;
     if (checking()) return;
+    bindCommit(cx);
     this.checkWriters(cx);
     cx.timer.every(TICK, (cx) => this.tick(cx));
     cx.spawn(async (cx) => {
@@ -224,6 +237,7 @@ export default class GitPanel extends View {
         else if (c === "push") this.push(cx);
         else if (c === "write") this.generate(cx);
         else if (c === "branches") this.branches();
+        else if (c === "commit" && this.typing) this.commit(cx);
         cx.notify();
       }
     });
@@ -290,7 +304,7 @@ export default class GitPanel extends View {
     this.job = null;
     this.error = null; this.note = null; this.busy = null; this.stale = true; this.last = 0;
     this.turn = (this.turn ?? 0) + 1;
-    this.hub = null; this.hubAt = 0; this.hubRoot = null;
+    this.hub = null; this.hubAt = 0; this.hubRoot = null; this.hubRemotes = null;
     for (const w of this.watches ?? []) w?.cancel?.();
     this.watches = []; this.watching = null;
   }
@@ -311,7 +325,7 @@ export default class GitPanel extends View {
     for (const [key, job] of this.writers) {
       if (now - job.at > BUSY_MOST * 1.5) { this.writers.delete(key); cx.notify(); }
     }
-    // While Herdr is not the active app nothing is read or asked of GitHub: a watch only marks
+    // While Herdr is not the active app nothing is read or asked of GitHub or GitLab: a watch only marks
     // the panel stale, and the first tick with Herdr active again reads at once. A request or a
     // command still runs, and reads after it (`act()`, `refresh`): it doesn't wait for a tick.
     // `app` is Herdr's `window()`: the name `window` is the drawing one (`paint_path`).
@@ -389,7 +403,7 @@ export default class GitPanel extends View {
     this.survey(cwd, on, folder);
     const ask = (args) => exec("git", [...git.READ, ...args], { cwd: at.root, on });
     const [status, refs, stashes, remotes, unstaged, staged] = await Promise.all([
-      ask(git.statusArgs), ask(git.refArgs), ask(git.stashArgs), ask(["remote"]),
+      ask(git.statusArgs), ask(git.refArgs), ask(git.stashArgs), ask(["remote", "-v"]),
       ask(["diff", "--numstat", "-z", "--no-renames"]), ask(["diff", "--cached", "--numstat", "-z", "--no-renames"]),
     ]);
     if (status.code !== 0) throw new Error(status.stderr.trim() || "git status failed");
@@ -416,7 +430,11 @@ export default class GitPanel extends View {
     this.showDraft(JSON.stringify([on ?? null, at.root]));
     this.status = st;
     this.stats = { unstaged: git.parseNumstat(unstaged.stdout), staged: git.parseNumstat(staged.stdout) };
-    this.remoteNames = remotes.stdout.split("\n").filter(Boolean);
+    this.remoteNames = [...new Set(remotes.stdout.split("\n").filter(Boolean).map((line) => line.split("\t")[0]))];
+    // A remote's address that changed may name another project: the marks and links of the one
+    // before go now, and are read again.
+    const remoteKey = git.hash(remotes.stdout);
+    if (remoteKey !== this.remoteKey) { this.remoteKey = remoteKey; this.hub = null; this.hubAt = 0; }
     if (log) {
       const r = git.parseRefs(refs.stdout, this.remoteNames);
       this.heads = r.heads; this.remotes = r.remotes; this.tags = r.tags.sort((a, b) => b.time - a.time);
@@ -515,7 +533,7 @@ export default class GitPanel extends View {
     const pills = new Map(), add = (sha, pill) => { if (!pills.has(sha)) pills.set(sha, []); pills.get(sha).push(pill); };
     const synced = new Set();
     for (const h of this.heads) {
-      const same = h.upstream && this.remotes.some((r) => r.name === h.upstream && r.sha === h.sha);
+      const same = h.upstream && Boolean(this.remoteIndex().shas.get(h.upstream)?.has(h.sha));
       if (same) synced.add(h.upstream);
       add(h.sha, { kind: "head", name: h.name, current: h.name === this.status.branch, synced: Boolean(same) });
     }
@@ -578,29 +596,59 @@ export default class GitPanel extends View {
 
   readHub(cx) {
     if (this.hubBusy || !this.root) return;
-    const root = this.root, on = this.on;
+    const root = this.root, on = this.on, remotes = this.remoteKey;
     this.hubBusy = true; this.hubAt = Date.now();
     cx.spawn(async (cx) => {
       try {
-        const repo = this.hubRoot === root && this.hub?.repo ? this.hub.repo : await hub.repo(root, on);
-        const data = repo ? await hub.read(root, on) : {};
-        if (this.root === root) { this.hub = { repo, ...data }; this.hubRoot = root; cx.notify(); }
+        // Which project it is, read again when the remotes changed.
+        const repo = this.hubRoot === root && this.hubRemotes === remotes && this.hub?.repo ? this.hub.repo : await repoAt(root, on);
+        const data = repo ? await forgeOf(repo.forge).read(root, on, repo) : {};
+        if (this.root === root && (this.on ?? null) === (on ?? null) && this.remoteKey === remotes) { this.hub = { repo, ...data }; this.hubRoot = root; this.hubRemotes = remotes; cx.notify(); }
       } catch { /* no marks */ }
       this.hubBusy = false;
     });
   }
 
+  // What the repository's service calls things: "#" and "Workflow Run", or "!" and "Pipeline".
+  get words() { return forgeOf(this.hub?.repo?.forge).WORDS; }
+
   // The open pull request of a branch. One from a fork (the person's own, when this
   // repository is a fork) counts only when it is of the commit the branch, or its upstream,
   // is at: a branch of the same name somewhere else is not this one.
+  // Remote branches and pull requests by name, built once for each list read: `pullOf()` runs for
+  // every local branch on every render, and a scan per branch of thousands of remote branches and
+  // pull requests outlasts the render's time limit ("interrupted").
+  remoteIndex() {
+    if (this._remoteIdx?.src !== this.remotes) {
+      const first = new Map(), shas = new Map();
+      for (const r of this.remotes) {
+        if (!first.has(r.name)) first.set(r.name, r.sha);
+        if (!shas.has(r.name)) shas.set(r.name, new Set());
+        shas.get(r.name).add(r.sha);
+      }
+      this._remoteIdx = { src: this.remotes, first, shas };
+    }
+    return this._remoteIdx;
+  }
+
+  prIndex() {
+    const prs = this.hub?.prs ?? [];
+    if (this._prIdx?.src !== prs) {
+      const map = new Map();
+      for (const p of prs) { if (!map.has(p.branch)) map.set(p.branch, []); map.get(p.branch).push(p); }
+      this._prIdx = { src: prs, map };
+    }
+    return this._prIdx.map;
+  }
+
   pullOf(h) {
-    const upstream = h.upstream ? this.remotes.find((r) => r.name === h.upstream)?.sha : null;
-    return (this.hub?.prs ?? []).find((p) => p.branch === h.name && (!p.cross || p.oid === h.sha || (upstream && p.oid === upstream))) ?? null;
+    const upstream = h.upstream ? this.remoteIndex().first.get(h.upstream) : null;
+    return (this.prIndex().get(h.name) ?? []).find((p) => !p.cross || p.oid === h.sha || (upstream && p.oid === upstream)) ?? null;
   }
 
   // What every request and menu needs to know about the repository as it is shown.
   about() {
-    return { root: this.root, on: this.on, branch: this.status.branch, head: this.status.oid, remotes: this.remoteNames, hub: this.hub?.repo?.url ?? null };
+    return { root: this.root, on: this.on, branch: this.status.branch, head: this.status.oid, remotes: this.remoteNames, hub: this.hub?.repo?.url ?? null, hubOrigin: this.hub?.repo?.origin ?? null, forge: this.hub?.repo?.forge ?? null };
   }
 
   // Runs a request, from a button here or left by a menu or a dialog.
@@ -612,14 +660,14 @@ export default class GitPanel extends View {
 
   async act(r, cx) {
     if (r.op === "failure") {
-      const repo = hub.runRepo(r.run, this.hub?.repo?.url);
+      const forge = this.hub?.repo?.forge ?? null, repo = forgeOf(forge).runRepo(r.run, this.hub?.repo);
       if (repo) openOverlay({ mod: MOD, kind: "window", key: "git-graph.failure", width: 0.65, height: 0.67,
-        props: { failure: { root: r.root, on: r.on, repo, run: r.run } } });
-      else if (/^https:\/\//.test(r.run?.url || "")) cx.open_url(r.run.url);
+        props: { failure: { root: r.root, on: r.on, forge, repo, run: r.run } } });
+      else if (/^https?:\/\//.test(r.run?.url || "")) cx.open_url(r.run.url);
       return;
     }
     if (r.op === "copy") { cx.write_to_clipboard(String(r.text ?? "")); this.say("Copied"); return; }
-    if (r.op === "url") { if (/^https:\/\//.test(r.url ?? "")) cx.open_url(r.url); return; }
+    if (r.op === "url") { if (/^https?:\/\//.test(r.url ?? "")) cx.open_url(r.url); return; }
     if (r.op === "edit") { this.edit(r.path); return; }
     if (r.op === "history") { this.fileHistory(r.path, r.tab); return; }
     if (r.op === "choose-review-base") { this.branches(r); return; }
@@ -666,7 +714,16 @@ export default class GitPanel extends View {
     }
     if (this.job !== r || key !== this.draftKey) return;
     this.job = null; this.busy = null;
-    if (done.error) this.note = { error: done.error, at: Date.now() };
+    if (done.unmerged) {
+      openOverlay({ mod: MOD, kind: "dialog", width: 440, height: 188, props: { confirm: {
+        title: `Delete “${r.name}” anyway?`,
+        detail: "This branch isn’t fully merged. You may lose commits that exist only on this branch. Remote branches won’t change.",
+        button: "Delete Anyway",
+        request: { ...r, force: true },
+      } } });
+      return;
+    }
+    if (done.error) this.note = { ...done, at: Date.now() };
     else {
       if (done.note) this.say(done.note);
       // A commit offers its push in the Commit button's place, until something else is chosen.
@@ -1199,6 +1256,7 @@ export default class GitPanel extends View {
 
   head(t) {
     const st = this.status, h = this.current(), to = this.pushTarget();
+    const note = this.note;
     const name = this.root ? base(this.root) : "";
     const survey = this.surveys.get(this.folder()), repos = survey?.repos ?? [], many = Boolean(this.root) && repos.length > 1;
     const states = many ? this.states(survey) : {}, strip = many && repos.length <= STRIP_MOST;
@@ -1236,12 +1294,16 @@ export default class GitPanel extends View {
           .when(Boolean(h?.gone), (x) => x.child(missingUpstreamBadge(t, h))))
         .child(h_flex().flex_none().gap(2).child(tab("graph", "GRAPH")).child(tab("refs", "REFS")))))
       .when(Boolean(this.state), (e) => e.child(div().px(14).py(5).text_size(11.5).bg(t.blocked + "22").text_color(t.foreground).child(`${this.state} in progress: finish or abort it in a terminal. Actions wait until then.`)))
-      .when(Boolean(this.note), (e) => e.child(h_flex().id("git-note").px(14).py(5).gap(8).items_start().text_size(11.5)
-        .text_color(this.note?.error ? t.ansi1 : t.muted)
-        .child(v_flex().flex_1().min_w(0).child(this.note?.error ?? this.note?.text ?? "")
-          .when(Boolean(this.note?.writer && this.note.error), (x) => x.child(this.button(t, "git-note-writer", ICON("write"), "Choose commit-message writer",
+      .when(Boolean(note), (e) => e.child(h_flex().id("git-note").px(14).py(5).gap(8).items_start().text_size(11.5)
+        .text_color(note.error ? t.ansi1 : t.muted)
+        .child(v_flex().flex_1().min_w(0).child(note.error ?? note.text ?? "")
+          .when(Boolean(note.checkout), (x) => x.child(this.button(t, "git-note-checkout", ICON("open"), `Find an open terminal on ${note.checkout}`,
+            (cx) => { if (this.note === note) this.ask({ op: "open-checkout", branch: note.checkout }, cx); }, { label: "Go to Open Checkout" })))
+          .when(Boolean(note.refresh), (x) => x.child(this.button(t, "git-note-refresh", ICON("fetch"), "Reload this repository",
+            (cx) => { if (this.note === note) { this.note = null; this.refresh(cx); } }, { label: "Refresh" })))
+          .when(Boolean(note.writer && note.error), (x) => x.child(this.button(t, "git-note-writer", ICON("write"), "Choose commit-message writer",
             () => this.chooseWriter(), { label: "Choose writer…" }))))
-        .when(Boolean(this.note?.error), (x) => x.child(div().id("git-note-x").flex_none().cursor_pointer().text_color(t.dim).hover((s) => s.text_color(t.foreground))
+        .when(Boolean(note.error), (x) => x.child(div().id("git-note-x").flex_none().cursor_pointer().text_color(t.dim).hover((s) => s.text_color(t.foreground))
           .on_click((_e, cx) => { this.note = null; cx.notify(); }).child("✕")))));
   }
 
@@ -1301,10 +1363,10 @@ export default class GitPanel extends View {
   pr(t, pr) {
     return h_flex().flex_none().gap(3).items_center().text_size(10.5).text_color(pr.draft ? t.dim : t.muted)
       .when(Boolean(pr.failure), (el) => el.id(`ci-pr-${pr.number}`).cursor_pointer()
-        .tooltip(pr.failure.id ? "Show failed step" : "Open failed check")
+        .tooltip(pr.failure.id ? `Show ${this.words.step.toLowerCase()}` : "Open failed check")
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click((_e, cx) => { cx.stop_propagation(); this.ask({ op: "failure", run: { ...pr.failure, url: pr.failure.url || pr.url } }, cx); }))
-      .child(div().child(`#${pr.number}`))
+      .child(div().child(`${this.words.sign}${pr.number}`))
       .when(Boolean(pr.checks), (e) => e.child(div().w(6).h(6).bg(checkColor(t, pr.checks))));
   }
 
@@ -1362,7 +1424,7 @@ export default class GitPanel extends View {
           const to = (cx) => this.ask({ op: "switch", branch: h.name, expect: { refs: tip } }, cx);
           out.push(this.line(t, id, {
             icon: CHROME(row.current ? "check" : "git-branch"), tint: row.current ? t.accent : null, name: h.name, strong: row.current, selected: selected(h.sha),
-            sub: sub(h.subject, h.name, marks, pr ? [`#${pr.number} `] : []), keep: pr ? [this.pr(t, pr)] : [], after,
+            sub: sub(h.subject, h.name, marks, pr ? [`${this.words.sign}${pr.number} `] : []), keep: pr ? [this.pr(t, pr)] : [], after,
             click: () => this.go(h.sha), twice: row.current ? null : to, menu,
             acts: () => [
               ...(row.current ? [] : [h.checkedOut
@@ -1390,7 +1452,7 @@ export default class GitPanel extends View {
         } else if (s.kind === "tags") {
           const tag = row.item, release = this.hub?.releases?.[tag.name];
           const after = [];
-          if (release) after.push(small(release.draft ? "draft" : release.pre ? "pre-release" : release.latest ? "latest release" : "release", release.latest ? t.ansi2 : t.muted));
+          if (release) after.push(small(release.draft ? "draft" : release.pre ? "pre-release" : release.upcoming ? "upcoming release" : release.latest ? "latest release" : "release", release.latest ? t.ansi2 : t.muted));
           after.push(ago(tag.time));
           const menu = () => this.menu({ kind: "tag", name: tag.name, sha: tag.sha, release: release ?? null });
           out.push(this.line(t, id, {
@@ -1512,10 +1574,8 @@ export default class GitPanel extends View {
           () => this.useGenerated(), { label: "Use generated message" }))))
       .child(v_flex().flex_none().px(10).pt(8).gap(6).border_t(1).border_color(t.border)
         .child(div().mx(-8).child(this.heading(t, total ? `Commit · ${st.staged.length || total}` : "Commit")))
-        .child(h_flex().id("git-message").min_w(0).min_h(32).px(10).py(6).items_start().rounded(2).bg(t.canvas).border_1().border_color(this.typing ? t.accent : t.border).cursor_text()
+        .child(h_flex().id("git-message").key_context("GitCommitMessage").min_w(0).min_h(32).px(10).py(6).items_start().rounded(2).bg(t.canvas).border_1().border_color(this.typing ? t.accent : t.border).cursor_text()
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-          // Cmd+Enter (Ctrl+Enter on Windows and Linux), should the field pass it on instead of saying "submit".
-          .on_key_down((e, cx) => { if (e.key === "enter" && (app()?.platform === "macos" ? e.modifiers?.platform : e.modifiers?.control)) { this.commit(cx); cx.stop_propagation(); cx.notify(); } })
           .child(div().flex_1().min_w(0).child(Textarea.new(this.input).w_full().text_size(12).text_color(t.foreground)))))
       .child(h_flex().flex_none().px(10).py(8).gap(6).items_center().justify_between()
         .child(this.writerButton(t, total))
@@ -1580,10 +1640,10 @@ export default class GitPanel extends View {
         .when(Boolean(rest), (e) => e.child(div().text_size(12).text_color(t.muted).child(rest.length > 1200 ? `${rest.slice(0, 1200)}…` : rest)))
         .child(h_flex().gap(6).items_center().text_size(11).text_color(t.dim)
           .child(div().flex_1().min_w(0).truncate().child(`${c.author} · ${git.when(c.time)}`))
-          .when(Boolean(runInfo), (e) => e.child(h_flex().id("git-run").flex_none().gap(4).items_center().cursor_pointer().hover((x) => x.text_color(t.foreground)).tooltip(`${runInfo?.name} · ${runInfo?.state === "fail" ? "Show failed step" : "Open workflow run"}`)
+          .when(Boolean(runInfo), (e) => e.child(h_flex().id("git-run").flex_none().gap(4).items_center().cursor_pointer().hover((x) => x.text_color(t.foreground)).tooltip(`${runInfo?.name} · ${runInfo?.state === "fail" ? `Show ${this.words.step.toLowerCase()}` : `Open ${this.words.run.toLowerCase()}`}`)
             .on_click((_e, cx) => this.ask(runInfo.state === "fail" ? { op: "failure", run: runInfo } : { op: "url", url: runInfo.url }, cx))
             .child(div().w(6).h(6).bg(checkColor(t, runInfo?.state)))
-            .child(div().child(runInfo?.state === "fail" ? "failed" : runInfo?.state === "running" ? "running" : "passed"))))
+            .child(div().child(runInfo?.state === "fail" ? "failed" : ["running", "waiting"].includes(runInfo?.state) ? runInfo.state : "passed"))))
           .child(h_flex().id("git-sha").flex_none().gap(3).items_center().cursor_pointer().hover((x) => x.text_color(t.foreground)).tooltip("Copy the commit ID")
             .on_click((_e, cx) => this.ask({ op: "copy", text: c.sha }, cx))
             .child(div().font_family(settings().font_family ?? "JetBrains Mono").child(short(c.sha)))
@@ -1654,6 +1714,7 @@ export default class GitPanel extends View {
     for (const [name, value] of Object.entries(this.pending)) localStorage.setItem(name, value);
     this.pending = {};
     const shown = this.shows();
+    if (keysMoved()) this.after(cx, async (cx) => bindCommit(cx));
     if (shown && this.key() !== this.context) this.after(cx, async (cx) => { if (this.key() !== this.context) this.refresh(cx); });
     const index = shown && shared("mainframe-git-panel.index-changed");
     if (index && index.at !== this.indexChange && index.root === this.root && (index.on ?? null) === this.on) {

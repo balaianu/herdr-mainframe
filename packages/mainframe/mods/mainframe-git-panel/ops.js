@@ -13,7 +13,7 @@
 //   { op: "switch", branch }                     a local branch
 //   { op: "track", name }                        a remote branch ("origin/x"), as a local one
 //   { op: "branch", name, at, go }               a new branch at `at`; go: switch to it
-//   { op: "branch-delete", name }                only one that is merged (`-d`)
+//   { op: "branch-delete", name, force? }        force only after a second confirmation
 //   { op: "tag", name, at }   { op: "tag-delete", name }   { op: "tag-push", name, remote }
 //   { op: "stash", message? }                    everything uncommitted, untracked files too
 //   { op: "stash-apply", ref }   { op: "stash-pop", ref }   { op: "stash-drop", ref }
@@ -43,6 +43,8 @@ const KEY = "mainframe-git-panel.request";
 const FRESH = 10000;
 // A push or a fetch waits for the network, and a commit for the repository's hooks.
 const LONG = 120000;
+// A prompt for a password would wait for ever. Native Windows has no env on its PATH.
+const NET = 'GIT_TERMINAL_PROMPT=0; export GIT_TERMINAL_PROMPT; exec git "$@"';
 
 export function request(r) {
   setShared(KEY, { ...r, at: Date.now() });
@@ -104,15 +106,22 @@ export async function around(root, on) {
 // The ops that only look, or change nothing but what a remote already has.
 const HARMLESS = new Set(["fetch"]);
 
-// Why a request can't run now: a message, or null.
+// Check the checkout separately so a stale selection can offer Refresh without
+// suggesting it for an operation in progress or an inaccessible checkout.
 async function refused(r, git) {
-  const reason = await guard(r.root, r.on, git, r.expect, !HARMLESS.has(r.op));
-  if (reason) return reason;
+  const reason = await guard(r.root, r.on, git, null, !HARMLESS.has(r.op));
+  if (reason) return { error: reason };
+  if (r.expect) {
+    const changed = await guard(r.root, r.on, git, r.expect, false);
+    if (changed) return r.op === "branch-delete"
+      ? { error: `The branch list changed. Check “${r.name}” before trying again.`, refresh: true }
+      : { error: changed };
+  }
   // A stash applied over other changes leaves files in conflict with nothing "under way":
   // staging or committing everything would commit the conflict marks.
   if ((r.op === "commit" && r.all) || (r.op === "stage" && !r.paths?.length)) {
     const unmerged = await git(["ls-files", "--unmerged"]);
-    if (unmerged.stdout.trim()) return "Some files are in conflict: resolve them, and stage each one, first";
+    if (unmerged.stdout.trim()) return { error: "Some files are in conflict: resolve them, and stage each one, first" };
   }
   return null;
 }
@@ -145,7 +154,8 @@ function discardCollision(deleted, entries, ignoreCase) {
   return null;
 }
 
-// Runs a request. Resolves with { error }, or with {} or { note } (something to say).
+// Runs a request. { unmerged: true } asks the panel for a second confirmation.
+// Otherwise resolves with { error }, or with {} or { note } (something to say).
 export async function perform(r) {
   const at = { cwd: r.root, on: r.on };
   const git = (args) => exec("git", [...READ, ...args], at);
@@ -155,12 +165,11 @@ export async function perform(r) {
   // Whole-worktree stashes have no path arguments. With --literal-pathspecs, Git can
   // save untracked files but leave them in the worktree when it cleans up.
   const stash = (args) => exec("git", ["stash", "push", ...args], { ...at, timeout: LONG });
-  // A prompt for a password would wait for ever: nobody is there to answer it.
-  const net = (args) => exec("env", ["GIT_TERMINAL_PROMPT=0", "git", ...args], { ...at, timeout: LONG });
+  const net = (args) => sh(["-c", NET, "git-net", ...args], { ...at, timeout: LONG });
   const done = (result, fallback, note) => (result.code === 0 ? (note ? { note } : {}) : { error: complaint(result, fallback) });
   try {
     const why = await refused(r, git);
-    if (why) return { error: why };
+    if (why) return why;
     switch (r.op) {
       case "fetch": return done(await net(["fetch", "--all", "--prune"]), "The fetch failed");
       case "pull": return done(await net(["pull", "--ff-only"]), "The pull failed");
@@ -170,9 +179,23 @@ export async function perform(r) {
       case "track": return done(await write(["switch", "--track", "--", r.name]), "The branch could not be switched to");
       case "branch": return done(await write(r.go ? ["switch", "-c", r.name, r.at] : ["branch", "--", r.name, r.at]), "The branch could not be made");
       case "branch-delete": {
-        const result = await write(["branch", "-d", "--", r.name]);
-        if (result.code !== 0 && result.stderr.includes("not fully merged")) {
-          return { error: `“${r.name}” has commits that are in no other branch. To delete it anyway: git branch -D ${r.name}` };
+        const ref = `refs/heads/${r.name}`, force = r.force === true;
+        const tip = r.expect?.refs?.find(([name]) => name === ref)?.[1];
+        if (force && !tip) return { error: "Select the branch again before deleting it" };
+        const result = force
+          ? await write(["branch", "-D", "--", r.name])
+          : await sh(["-c", 'LC_ALL=C git --literal-pathspecs branch -d -- "$1"', "git-branch", r.name], { ...at, timeout: LONG });
+        if (result.code === 0) return {};
+        // Git has no distinct exit code for this refusal. Match its C-locale diagnostic only.
+        if (!force && /^error: the branch '.*' is not fully merged\.?$/im.test(result.stderr)) return { unmerged: true };
+        // A checkout can open or the branch can disappear after the menu was shown.
+        // Check the exact ref again, including after a confirmed force delete fails.
+        const state = await git(["for-each-ref", "--format=%(refname) %(objectname) %(if)%(worktreepath)%(then)Y%(end)", ref]);
+        if (state.code === 0) {
+          const row = state.stdout.split("\n").find(line => line.startsWith(ref + " "));
+          const [, sha, checkedOut] = row?.split(" ") ?? [];
+          if (!row || (tip && sha !== tip)) return { error: `“${r.name}” changed or was deleted.`, refresh: true };
+          if (checkedOut === "Y") return { error: `“${r.name}” is in use. Switch to another branch in that checkout first.`, checkout: r.name };
         }
         return done(result, "The branch could not be deleted");
       }

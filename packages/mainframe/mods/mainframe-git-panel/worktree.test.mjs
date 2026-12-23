@@ -62,6 +62,66 @@ function selected(root, chosen, exec) {
   return { panel, folder, refresh, guard: ops.guard };
 }
 
+test("branch deletion errors offer checkout navigation or a refresh without retrying", async t => {
+  const { root, chosen, exec, run } = fixture(t);
+  const on = "test-machine", sh = (args, options) => exec("sh", args, options);
+  const { guard, probe } = functionsFrom(source("git-guard"), { exec, sh }, ["guard", "probe"]);
+  const ops = functionsFrom(source("ops"), { exec, sh, guard, probe, READ: git.READ }, ["probe", "perform"]);
+  const checkout = functionsFrom(source("checkout"), {
+    sh, spaces: () => [{ id: "s1", machine: on, tabs: [{ id: "t1" }] }],
+    panes: () => [{ tab: "t1", terminal: "term", pane: "p1", cwd: chosen }],
+  }, ["find"]);
+  const actions = [], clicks = new Map();
+  const element = () => {
+    let id;
+    const el = new Proxy({}, { get: (_, method) => (...args) => {
+      if (method === "id") id = args[0];
+      if (method === "when" && args[0]) args[1](el);
+      if (method === "on_click") clicks.set(id, args[0]);
+      return el;
+    } });
+    return el;
+  };
+  const panel = view(source("main"), {
+    ops, checkout, git, exec, lanes, focused: () => ({ tab: "original" }),
+    run: (command, args) => actions.push([command, { ...args }]),
+    div: element, v_flex: element, h_flex: element, svg: element,
+  });
+  Object.assign(panel, {
+    pin: { cwd: root, on }, input: { value: () => "" }, find: { value: () => "" }, drafts: new Map(),
+    surveys: new Map(), pending: {}, choice: {}, watch() {}, survey() {}, load() {},
+  });
+  const { cx, settle } = events();
+  cx.stop_propagation = () => {};
+  panel.refresh(cx);
+  await settle();
+  assert.equal(panel.error, null);
+  const tip = panel.status.oid;
+  const remove = async (name, force = false) => {
+    await panel.act({ op: "branch-delete", root, on, name, force, expect: { branch: "main", refs: [[`refs/heads/${name}`, tip]] } }, cx);
+    await settle();
+    clicks.clear();
+    panel.head({});
+  };
+  for (const force of [false, true]) {
+    await remove("topic", force);
+    assert.ok(!clicks.has("git-note-refresh"));
+    clicks.get("git-note-checkout")({}, cx);
+    await settle();
+    assert.deepEqual(actions.splice(0), [["tab.select", { id: "t1" }], ["pane.focus", { pane: "p1" }]]);
+    assert.equal(panel.note, null);
+  }
+  await remove("gone");
+  assert.ok(!clicks.has("git-note-checkout"));
+  run("branch", "gone");
+  clicks.get("git-note-refresh")({}, cx);
+  await settle();
+  assert.equal(panel.note, null);
+  assert.ok(panel.heads.some(h => h.name === "gone"));
+  assert.ok(panel.heads.some(h => h.name === "topic"));
+  assert.equal(panel.status.branch, "main");
+});
+
 test("removing the selected worktree clears its saved choice and reloads the pane's checkout", async t => {
   const { root, chosen, common, exec, run } = fixture(t);
   const { panel, folder, refresh, guard } = selected(root, chosen, exec);
