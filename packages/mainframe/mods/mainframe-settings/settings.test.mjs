@@ -186,7 +186,7 @@ test("Features switches share choices across layouts and keep the interval throu
     segmented: (_t, id, choices, value, click) => controls.set(id, { choices, value, click }),
     GLYPHS: "mainframe-glyphs.enabled", glyphsOn: () => state["mainframe-glyphs.enabled"] !== false,
   });
-  const keys = ["machine_stats", "now_playing", "agent_usage", "container_discovery"];
+  const keys = ["machine_stats", "now_playing", "agent_usage", "container_discovery", "agent_tasks"];
   mod.available = Object.fromEntries(keys.map(k => [k, true]));
   mod.platform = "linux";
   mod.features({});
@@ -218,6 +218,7 @@ test("Features switches share choices across layouts and keep the interval throu
   assert.equal(controls.has("feature-agent_usage"), false);
   assert.equal(controls.get("stats-refresh").value, "30");
   assert.equal(state["powertools.features"].container_discovery, false);
+  assert.equal(state["powertools.features"].agent_tasks, false);
 });
 
 test("the embedded Collection switch uses the same mode preference as Agent Usage", async () => {

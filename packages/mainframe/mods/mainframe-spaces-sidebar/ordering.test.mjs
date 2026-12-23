@@ -40,9 +40,11 @@ function setup({ root, projects = {}, live, panes: paneList = () => [] }) {
       JSON.stringify([s.machine ?? null, cwdBySpace.get(s.id) || s.folder]),
       extra[s.id] ?? null,
     ]));
+    panel.at = Object.fromEntries(live.map(s => [s.id, JSON.stringify([s.machine ?? null, cwdBySpace.get(s.id) || s.folder])]));
     panel.shown = new Set(live.map(s => s.id));
   };
   syncGit();
+  panel.unsure = new Set();
   panel.born = {};
   panel.lastKey = {};
   panel.readySince = {};
@@ -60,6 +62,71 @@ function setup({ root, projects = {}, live, panes: paneList = () => [] }) {
 const repo = JSON.stringify(["box", "/srv/app/.git"]);
 const mainRepo = { name: "app", branch: "main", ahead: 0, behind: 0, repo, top: "/srv/app", linked: false };
 const linked = (branch, top) => ({ name: "app", branch, ahead: 0, behind: 0, repo, top, linked: true });
+
+test("a slow new space appears after 1.5 seconds but waits for Git before choosing a saved folder", () => {
+  const live = [];
+  const key = JSON.stringify(["box", "/srv/app"]);
+  const { panel, model, advance, syncGit } = setup({
+    root: [
+      { id: "by-dir", name: "Directory", on: "box", spaces: [] },
+      { id: "by-repo", name: "Repository", on: "box", spaces: [] },
+    ],
+    projects: { ["dir:" + key]: "by-dir", ["repo:" + repo]: "by-repo" },
+    live,
+  });
+  live.push({ id: "box/new", name: "new", machine: "box", folder: "/srv/app" });
+  panel.pending = new Set([key]);
+  panel.checking = new Map();
+  panel.arrange();
+  advance(1600);
+  panel.arrange();
+  assert.ok(panel.shown.has("box/new"));
+  assert.ok(!model.has(panel.tree, "box/new"));
+  panel.pending.clear();
+  panel.checking.set(key, false);
+  panel.arrange();
+  assert.ok(!model.has(panel.tree, "box/new"));
+  panel.checking.clear();
+  syncGit({ "box/new": mainRepo });
+  panel.arrange();
+  assert.equal(model.folderOf(panel.tree, "box/new").id, "by-repo");
+});
+
+test("a render before the next tick cannot file a replacement space using its predecessor's answer", () => {
+  const first = { id: "box/first", machine: "box", folder: "/srv/app" };
+  const live = [first];
+  const { panel, model, syncGit } = setup({
+    root: [{ id: "old", on: "box", spaces: [] }, { id: "right", on: "box", spaces: [] }],
+    projects: { ["dir:" + JSON.stringify(["box", first.folder])]: "old", ["repo:" + repo]: "right" },
+    live,
+  });
+  live[0] = { ...first, id: "box/new" };
+  panel.arrange(); // Old read finished, but discovery hasn't seen the new space yet.
+  assert.ok(!model.has(panel.tree, "box/new"));
+  syncGit({ "box/new": mainRepo });
+  panel.arrange();
+  assert.equal(model.folderOf(panel.tree, "box/new").id, "right");
+});
+
+test("a cd before discovery starts gets the right folder even after the row is visible", () => {
+  const live = [];
+  const { panel, model, advance, syncGit } = setup({
+    root: [{ id: "old", on: "box", spaces: [] }, { id: "right", on: "box", spaces: [] }],
+    projects: { ["dir:" + JSON.stringify(["box", "/srv/app"])]: "old", ["repo:" + repo]: "right" },
+    live,
+  });
+  live.push({ id: "box/new", machine: "box", folder: "/slow" });
+  panel.pending = new Set();
+  panel.checking = new Map([[JSON.stringify(["box", "/slow"]), true]]);
+  panel.arrange();
+  advance(1600);
+  live[0].folder = "/srv/app";
+  panel.arrange();
+  assert.ok(!model.has(panel.tree, "box/new"));
+  syncGit({ "box/new": mainRepo });
+  panel.arrange();
+  assert.equal(model.folderOf(panel.tree, "box/new").id, "right");
+});
 
 test("start syncs both local and connected machines once git is known, and never reacts to external reorders", () => {
   const live = [

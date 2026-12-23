@@ -30,7 +30,7 @@
     "ctrl-cmd-up": "mainframe-now-playing.louder",
     "ctrl-cmd-down": "mainframe-now-playing.quieter",
     "cmd-shift-m": "mod.open:mainframe-player",
-    "cmd-alt-p": "mainframe-player.toggle",
+    "cmd-alt-p": "mainframe-mark-agents-unread.next-attention",
     "cmd-alt-n": "mainframe-player.next",
     "cmd-o": "mod.open:mainframe-go-to-file",
     "cmd-shift-left": "mainframe-back-and-forward.back",
