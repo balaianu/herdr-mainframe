@@ -93,5 +93,8 @@
   "mod:mainframe-go-to-file > Input": {
     "up": "mainframe-go-to-file.up",
     "down": "mainframe-go-to-file.down"
+  },
+  "mod:mainframe-database-explorer > Input": {
+    "cmd-enter": "mainframe-database-explorer.run"
   }
 }

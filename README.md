@@ -38,6 +38,11 @@ One person's daily driver, published as is: the tested combination below is what
   VLC; Linux), the retro player deck (`cmd-shift-m`: YouTube, Spotify links, local files,
   Winamp skins), and audio/images/video in the Files panel — playback only ever on
   explicit double-click or Enter
+- **Issues** — the focused repository's open GitHub issues, grouped by what is ready to
+  start, with one click to copy an issue for an agent. Needs a signed-in `gh`
+- **Databases** — browse the space's SQLite, MySQL, MariaDB and PostgreSQL databases
+  and run SQL in a pane; every write is shown for review first. Needs a small helper
+  you build once, see [Database Explorer](#database-explorer)
 - **Quick Actions** — saved project commands (`alt-q`); starts empty, yours to fill
 - **Mainframe Settings** — feature switches (machine sensors, container discovery),
   external apps, usage prices and models, tab bar labels
@@ -143,6 +148,20 @@ what is present and what is missing.
   application with the exact redirect URI `http://127.0.0.1:8989/login`, and a
   **Premium** account — free accounts silently fall back to YouTube matching.
   Skip this unless you want the project of it.
+
+## Database Explorer
+
+The panel runs its queries through `herdr-db`, a small Go program in this repository.
+The installer doesn't build it. With Go 1.26 or newer:
+
+```sh
+cd packages/mainframe/helper/database
+go build -o ~/.local/bin/herdr-db .
+```
+
+The build downloads its database drivers. `herdr-db` must be on the app's `PATH`.
+Without it the panel says so and everything else works. Passwords go to the system
+keyring. Both this and Issues have a switch in Mainframe Settings → Features.
 
 ## Claude Code limits
 

@@ -61,3 +61,7 @@ license ships in the mod folder). Changes: the mainframe- prefix on mod,
 command and data names, and in the editor four constants that point it at the
 mainframe diff pane, Search panel and Files panel.
 
+mainframe-issues, mainframe-database-explorer and the database helper in
+packages/mainframe/helper/database derive from Herdr Power Tools (packages/issues
+and packages/database-explorer, commit 8af8a82). Changes: the mainframe- prefix,
+mainframe panel headers and corners, and setup messages that point here.

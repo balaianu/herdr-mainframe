@@ -22,6 +22,8 @@ gets a file and a row here.
 | `mainframe-status` | The status-bar HUD: input-needed pulse, clickable agent tallies, clock | `docs/agents/mainframe-status.md` |
 | `mainframe-player` | The deck: a retro music window — YouTube, Spotify links and local files through mpv, `.wsz`-skinnable | `docs/agents/mainframe-player.md` |
 | `mainframe-now-playing` | The MPRIS now-playing strip and player for the status row — Spotify desktop, browsers, VLC, the deck itself | `docs/agents/mainframe-now-playing.md` |
+| `mainframe-issues` | The open GitHub issues of the focused repository, in the right panel | `docs/agents/mainframe-issues.md` |
+| `mainframe-database-explorer` | Local databases in the right panel and a query pane; its Go helper | `docs/agents/mainframe-database-explorer.md` |
 | `mainframe-image-viewer` | One image file fit or zoomed, opened by the Files panel | `docs/agents/mainframe-image-viewer.md` |
 | `mainframe-file-editor` | The editor pane beside the terminals | `docs/agents/mainframe-file-editor.md` |
 | `mainframe-editor-links` | Opens file paths clicked in a terminal in the editor | `docs/agents/mainframe-editor-links.md` |
@@ -58,7 +60,7 @@ import-stripping trap — is documented in `docs/agents/tooling.md`.
   never rename them: `powertools.features`, `names.hidden`, `names.boot`, `space.folders`,
   `space.colors`, `agents.sort`, `agents.unread`, `kanban.panelDialog`, `herdr-mods.disabled`,
   plus herdr's own keys (`layout`, `workspace.panels`, `sidebar.width`,
-  `keybinds.showMac`). Data paths follow the same rule: namespaced where upstream used the
+  `keybinds.showMac`), and `database.connection`, `database.shown`, `agents.helpersFolded`. Data paths follow the same rule: namespaced where upstream used the
   mod name (`data/mainframe-git-diff`), except `data/quick-actions.json` (the person's
   library — renaming orphans real user data) and `.cache/herdr-agent-usage` on fleet hosts.
 - Key contexts contain `mod == mainframe-X` expressions — any rename must catch those,

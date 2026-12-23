@@ -42,8 +42,8 @@ test("empty seeded preferences still mean all features default to enabled", asyn
   const h = setup(async () => "{}");
   h.values[key] = {};
   await h.syncBlocks();
-  // everything defaults on and every manifest exists ("{}") — all three blocks must show.
-  assert.deepEqual(h.calls.sort(), [["layout.show", "mainframe-machine-stats"], ["layout.show", "spotify-status"], ["layout.show", "usage-side"]].sort());
+  // everything defaults on and every manifest exists ("{}") — every optional block must show.
+  assert.deepEqual(h.calls.sort(), ["database", "issues", "mainframe-machine-stats", "spotify-status", "usage-side"].map(id => ["layout.show", id]));
 });
 
 test("late migration cannot overwrite a change or an active layout switch", async () => {

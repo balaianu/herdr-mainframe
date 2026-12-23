@@ -389,6 +389,14 @@
                           }
                         },
                         {
+                          "id": "database",
+                          "type": "block",
+                          "hidden": true,
+                          "content": {
+                            "mod": "mainframe-database-explorer"
+                          }
+                        },
+                        {
                           "id": "search",
                           "type": "block",
                           "content": {
@@ -399,6 +407,14 @@
                                 "child": "files"
                               }
                             }
+                          }
+                        },
+                        {
+                          "id": "issues",
+                          "type": "block",
+                          "hidden": true,
+                          "content": {
+                            "mod": "mainframe-issues"
                           }
                         }
                       ],

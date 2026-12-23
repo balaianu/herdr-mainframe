@@ -1,0 +1,7 @@
+# `mainframe-issues`
+
+Vendored from upstream Power Tools `packages/issues` at `8af8a82`. Before changing it, read `docs/agents/issues.md` in the reference clone at that commit (`git show 8af8a82:docs/agents/issues.md`): it holds the files, the state and the behavior to preserve. Below is only what differs here.
+
+- Mod, command and key-context names carry `mainframe-`. The block id (`issues`) and the `issues` feature key are upstream's.
+- Family look: the `ISSUES // NN` header with the repository after it, 2 px corners, issue numbers in IBM Plex Mono.
+- Tests: `node --test packages/mainframe/mods/mainframe-issues/*.test.mjs`, stand-ins in `docs/tests/issues-host.mjs`.

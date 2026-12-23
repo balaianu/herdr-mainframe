@@ -244,11 +244,12 @@ export default class PowerToolsSettings extends View {
   // here are information, not enforcement.
   findMediaDeps(cx) {
     cx.spawn(async cx => {
-      const r = await exec("sh", ["-c", "command -v mpv >/dev/null && echo mpv-ok; { [ -x \"$HOME/.local/bin/yt-dlp\" ] || command -v yt-dlp >/dev/null; } && echo ytdlp-ok; command -v spotify_player >/dev/null && echo sp-ok; for d in /etc/mpv /usr/local/etc/mpv \"${XDG_CONFIG_HOME:-$HOME/.config}/mpv\"; do [ -e \"$d/scripts/mpris.so\" ] && echo mpris-ok && break; done; true"]).catch(() => null);
+      const r = await exec("sh", ["-c", "command -v mpv >/dev/null && echo mpv-ok; { [ -x \"$HOME/.local/bin/yt-dlp\" ] || command -v yt-dlp >/dev/null; } && echo ytdlp-ok; command -v spotify_player >/dev/null && echo sp-ok; command -v herdr-db >/dev/null && echo db-ok; for d in /etc/mpv /usr/local/etc/mpv \"${XDG_CONFIG_HOME:-$HOME/.config}/mpv\"; do [ -e \"$d/scripts/mpris.so\" ] && echo mpris-ok && break; done; true"]).catch(() => null);
       this.mediaDeps = {
         mpv: Boolean(r?.stdout?.includes("mpv-ok")),
         ytdlp: Boolean(r?.stdout?.includes("ytdlp-ok")),
         spotifyPlayer: Boolean(r?.stdout?.includes("sp-ok")),
+        databaseHelper: Boolean(r?.stdout?.includes("db-ok")),
         mpris: Boolean(r?.stdout?.includes("mpris-ok")),
       };
       cx.notify();
@@ -258,13 +259,14 @@ export default class PowerToolsSettings extends View {
   findUsage(cx) {
     const present = (file, mod = "mainframe-agent-usage") => readTextFile(`${appHome()}/mods/${mod}/${file}`).then(text => text != null, () => false);
     cx.spawn(async cx => {
-      const [installed, claude, pi, spotify, stats, spaces, simple, forecast, list] = await Promise.all([
+      const [installed, claude, pi, spotify, stats, spaces, simple, forecast, list, database, issues] = await Promise.all([
         present("mod.json"), present("claude-statusline.mjs"), present("pi-quotas.js"),
         present("mod.json", "mainframe-now-playing"), present("mod.json", "mainframe-machine-stats"), present("mod.json", "mainframe-spaces-sidebar"), present("compact.js"),
         present("forecast-schedule.js"), present("mod.json", "mainframe-mark-agents-unread"),
+        present("mod.json", "mainframe-database-explorer"), present("mod.json", "mainframe-issues"),
       ]);
       // Agent tasks are drawn by the agents list, or by the spaces sidebar under its spaces.
-      this.available = { agent_usage: installed, now_playing: spotify, machine_stats: stats, container_discovery: spaces, space_git: spaces, agent_tasks: list || spaces };
+      this.available = { agent_usage: installed, now_playing: spotify, machine_stats: stats, container_discovery: spaces, space_git: spaces, agent_tasks: list || spaces, database_explorer: database, issues };
       this.hasUsage = installed;
       this.usage.helpers = { claude, pi, simple, forecast };
       if (!installed && this.section === "usage") this.section = "apps";
@@ -275,6 +277,13 @@ export default class PowerToolsSettings extends View {
   setFeature(key, value) {
     // Merge with the current choices in case two settings dialogs are open.
     setShared(FEATURES, { ...shared(FEATURES), [key]: value });
+  }
+
+  databaseRow(t) {
+    const present = this.mediaDeps?.databaseHelper;
+    const detail = "Runs Database Explorer’s queries." + (present === false ? " Needs Go 1.26 to build: see Database Explorer in the README." : "");
+    return row(t, "Database helper", detail, div().text_size(12).text_color(present ? t.accent : t.dim)
+      .child(present == null ? "Checking…" : present ? "installed" : "not installed"));
   }
 
   mediaRows(t) {
@@ -323,6 +332,9 @@ export default class PowerToolsSettings extends View {
         ...stats,
         feature("container_discovery", "Docker and DDEV in Spaces", "Find and control containers. Agent Usage has its own devcontainer setting."),
         feature("space_git", "Git state in Spaces", "Show each space's branch and ahead/behind, and keep spaces of one repo together. Runs git as agents finish."),
+        feature("database_explorer", "Database Explorer", "Browse local databases and run SQL in the current space."),
+        ...(this.available?.database_explorer ? [this.databaseRow(t)] : []),
+        feature("issues", "Issues", "Show the open GitHub issues of the focused repository. Needs gh."),
         feature("agent_tasks", "Agent tasks", "Show each agent's task list under it, in the agents list or under its space, read from its session log."),
       ])))
       .child(v_flex().w_full().child(heading(t, "Mainframe")).child(card(t, [

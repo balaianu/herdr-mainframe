@@ -44,7 +44,7 @@ Mainframe Settings opens from menus in Files, Search, Spaces and Quick Actions, 
 
 ## Built from
 
-One layout (`layouts/mainframe.json`) and 26 mods under `mods/`, all `mainframe-*`:
+One layout (`layouts/mainframe.json`) and 28 mods under `mods/`, all `mainframe-*`:
 
 - `mainframe-spaces-sidebar`, `mainframe-side-names` — the sidebar and its top/foot chrome
 - `mainframe-machine-stats` — the collector (0 px headless block in the sidebar column)
@@ -56,6 +56,7 @@ One layout (`layouts/mainframe.json`) and 26 mods under `mods/`, all `mainframe-
 - `mainframe-tabs-names`, `mainframe-pane-menu`, `mainframe-hide-names`, `mainframe-toast-names` — tab bar, terminal menu, status line, notifications
 - `mainframe-file-explorer`, `mainframe-project-search`, `mainframe-git-panel`, `mainframe-git-diff` — the panel trio + diff pane
 - `mainframe-quick-actions` — picker and runner
+- `mainframe-issues`, `mainframe-database-explorer` — the right panel's Issues and Databases, from Power Tools. Both blocks are hidden in the layout file and shown by their feature switches. Databases needs `herdr-db`, built from `helper/database/` (Go 1.26)
 - `mainframe-settings` — the settings dialog (usage panels synced FROM `mainframe-agent-usage`; edit there, never in the settings mod)
 - `mainframe-menu`, `mainframe-pane`, `mainframe-status`, `mainframe-strip` — mainframe originals: tab context menu, pane header, quota header, status strip
 - `mainframe-now-playing` — the MPRIS strip and overlay (Linux; original work after powertools' macOS spotify-mini concept)

@@ -29,8 +29,13 @@ package contacts the author or any endpoint of his. What does move:
 - **Usage quotas**: off by default. Turning on an online quota check in the
   Agent Usage settings lets that agent's own CLI (Codex, Copilot, Antigravity,
   Devin) contact its service with your account.
-- **Git panel** — the CI failure-review features shell out to the `gh` CLI with
-  *your* credentials, only when you use them.
+- **Git panel** — the CI failure-review features shell out to the `gh` CLI
+  (`glab` for a GitLab remote) with *your* credentials, only when you use them.
+- **Issues** — reads the focused repository's issues through `gh` while the panel
+  is on screen, every five minutes and when the project or branch changes. Writes
+  only what you change in an issue's card. Switch: Settings → Features.
+- **Database Explorer** — connects to the databases you add or that Docker shows for
+  the space's folders. Building its helper with `go` downloads the drivers.
 - **Media playback** — YouTube/Spotify traffic is inherent to playing
   YouTube/Spotify. The Winamp skin museum (`api.webamp.org`) is contacted only
   if you browse skins. Album art is fetched with `curl` from the art URL the
