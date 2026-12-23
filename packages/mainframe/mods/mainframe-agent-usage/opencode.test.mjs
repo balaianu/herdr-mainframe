@@ -654,6 +654,77 @@ fixture('OpenCode contributes to every usage breakdown while each quota and its 
   assert.equal(yearView(full, now).records.busiest.T - yearView(quotas, now).records.busiest.T, 200);
 });
 
+fixture('an OpenCode worktree moves replies, compaction and root session counts to a newly discovered repository', t => {
+  const home = homeOf(t), file = dbFile(home), tree = path.join(home, 'trees', 'demo');
+  const repo = path.join(home, 'code', 'demo'), ts = now - 12 * day;
+  put(path.join(home, '.config', 'herdr-app', 'settings.json'), JSON.stringify({ worktrees: { directory: path.dirname(tree) } }));
+  database(file, v2, db => {
+    session(db, 'main', { dir: path.join(tree, 'branch') });
+    session(db, 'child', { parent: 'main', dir: path.join(tree, 'branch', 'src') });
+    message(db, 'child', 'one', { ts, cost: 0.5 });
+    event(db, 'main', 'compact', { ts });
+  });
+  const scan = () => run(home, { args: ['--state', path.join(home, 'state')] });
+  assert.equal(scan().sessions[0].project, tree);
+  database(file, '', db => session(db, 'repo', { dir: repo }));
+  const fresh = run(home);
+  assert.deepEqual(fresh.rows.map(r => [r.project, r.n, r.cost]), [[repo, 0, 0.2], [path.join(repo, 'src'), 1, 0.5]]);
+  assert.deepEqual(fresh.sessions.map(s => [s.project, s.n]), [[repo, 1]]);
+  for (const doc of [scan(), scan()]) {
+    assert.deepEqual(doc.rows, fresh.rows);
+    assert.deepEqual(doc.sessions, fresh.sessions);
+  }
+});
+
+fixture('OpenCode records account for growth written by an older collector', t => {
+  const home = homeOf(t), file = dbFile(home), state = path.join(home, 'state');
+  const tree = path.join(home, '.herdr', 'worktrees', 'demo', 'branch');
+  const repo = path.join(home, 'code', 'demo'), ts = now - 12 * day;
+  const scan = () => run(home, { args: ['--state', state] });
+  database(file, v2, db => {
+    session(db, 'main', { dir: tree });
+    session(db, 'repo', { dir: repo });
+    message(db, 'main', 'a', { ts, tokens: { input: 40 }, cost: 0.4 });
+  });
+  scan();
+  database(file, '', db => message(db, 'repo', 'b', { ts, tokens: { input: 20 }, cost: 0.2 }));
+  const { rows, sessions } = run(home);
+  const history = path.join(state, 'history.json'), written = new Date(ts + 60000);
+  fs.writeFileSync(history, JSON.stringify({ v: 1, paths: 1, rows, sessions }));
+  fs.utimesSync(history, written, written);
+  for (const doc of [scan(), scan()]) {
+    assert.deepEqual(doc.rows, rows);
+    assert.deepEqual(doc.sessions, sessions);
+  }
+});
+
+fixture('later OpenCode usage cannot consume credit for a different earlier message', t => {
+  const home = homeOf(t), file = dbFile(home), state = path.join(home, 'state');
+  const tree = path.join(home, '.herdr', 'worktrees', 'demo', 'branch');
+  const repo = path.join(home, 'code', 'demo'), ts = now - 12 * day;
+  const scan = () => run(home, { args: ['--state', state] });
+  database(file, v2, db => {
+    session(db, 'main', { dir: tree });
+    session(db, 'repo', { dir: repo });
+    message(db, 'main', 'a', { ts, tokens: { input: 40 } });
+  });
+  scan();
+  database(file, '', db => message(db, 'repo', 'b', { ts, tokens: { input: 20 } }));
+  const { rows, sessions } = run(home);
+  const history = path.join(state, 'history.json'), written = new Date(ts + 60000);
+  fs.writeFileSync(history, JSON.stringify({ v: 1, paths: 1, rows, sessions }));
+  fs.utimesSync(history, written, written);
+  database(file, '', db => {
+    db.exec("DELETE FROM session_message WHERE id = 'b'");
+    session(db, 'later', { dir: tree });
+    message(db, 'later', 'c', { ts: ts + 120000, tokens: { input: 20 } });
+  });
+  for (const doc of [scan(), scan()]) {
+    assert.deepEqual(doc.rows.map(r => [r.in, r.n]), [[80, 3]]);
+    assert.deepEqual(doc.sessions.map(s => s.n), [3]);
+  }
+});
+
 fixture('a same-named OpenCode folder does not move a quota agent’s worktree to another project', t => {
   const home = homeOf(t), wt = path.join(home, 'worktrees');
   put(path.join(home, '.config', 'herdr-app', 'settings.json'), JSON.stringify({ worktrees: { directory: wt } }));

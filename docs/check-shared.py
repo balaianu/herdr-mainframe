@@ -17,7 +17,7 @@ SHARED = [
     "external-apps.js", "agent-glyph.js", "parse.js", "collect.js", "app-config.js", "git-guard.js", "stats-row.js",
     "usage-agents.js", "usage-mode.js", "model-rules.js", "usage-icon.js",
     "subscriptions.js", "settings.js", "settings-ui.js", "settings-collection.js",
-    "settings-models.js", "settings-subscriptions.js",
+    "settings-models.js", "settings-subscriptions.js", "forecast-schedule.js", "settings-forecast.js", "local-run.js",
     "chamfer.svg", "barcode.svg", "version.js",
 ]
 # Copies inside mainframe-settings are canonical in mainframe-agent-usage (upstream rule).

@@ -9,3 +9,5 @@ Visual + settings wiring apart, the **Devin CLI collector is ours entirely** —
 ## Behavior to preserve
 
 Upstream's usage accounting, plus: the activity ticker in `mainframe-strip` reads the 30-minute token burn from this mod's collection and clicking it opens the Agent Usage dialog. The Claude Code limits cache flow (statusLine helper → cache → widget) is documented in the README — a fresh install needs the `statusLine` entry merged into `~/.claude/settings.json`.
+
+Ported to upstream `8af8a82`: one row per subscription whichever app reported it, Agy limits by model group, forecast hours (`forecast-schedule.js`, `settings-forecast.js`, copied into mainframe-settings), WSL collector launch (`local-run.js`), and the upstream status line fix for idle sessions, which replaces our own. Devin stays ours: its history is its own (`OWN_HISTORY`), and its one-day window goes by the clock, not by the forecast schedule.

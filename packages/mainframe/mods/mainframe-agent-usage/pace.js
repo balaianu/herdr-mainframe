@@ -1,15 +1,8 @@
-// The weekly pace, as Claude Code's statusline works it out (~/.claude/statusline/statusline.mjs:
-// getPace, usableMsBetween, addUsableMs, paceVerdict, getBurn). Ported, not imported: a mod can
-// only import from its own folder. pace.test.mjs runs both on the same readings and fails on
-// any difference, so keep the two the same.
-//
-// Time is counted in usable hours, DAY_START_HOUR to midnight, local time: nights add elapsed
-// time but no usage, and the projection would otherwise swing through the day. The statusline
-// reads CLAUDE_DAY_START_HOUR to move it; this view can't see that variable and keeps 8.
-//
-// Nothing here touches the app, so it runs under node.
+// The default schedule preserves the original weekly forecast. All schedules use
+// local time. Quota readings and the recent burst always use real timestamps.
+import { DEFAULT_WEEK, averageMinutes } from "./forecast-schedule.js";
 
-export const DAY_START_HOUR = 8;
+export const DAY_START_HOUR = DEFAULT_WEEK[0][0][0] / 60;
 export const WEEK_MS = 7 * 86_400_000;
 export const HOUR_MS = 3_600_000;
 // One usable day: the elapsed time is never taken as less, so the week's first hours don't
@@ -42,58 +35,122 @@ export function nextLocalMidnight(ms) {
   return m.getTime();
 }
 
-export function usableStart(dayMs) {
-  const s = new Date(dayMs);
-  s.setHours(DAY_START_HOUR, 0, 0, 0);
-  return s.getTime();
+// Find the first change of UTC offset in a local day. Most days have none.
+// Search real timestamps so an ambiguous local time never picks a side.
+function offsetEnd(start, end, offset) {
+  if (new Date(end - 1).getTimezoneOffset() === offset) return end;
+  let lo = start, hi = end - 1;
+  while (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (new Date(mid).getTimezoneOffset() === offset) lo = mid;
+    else hi = mid;
+  }
+  return hi;
 }
 
-// Usable milliseconds inside [from, to).
-export function usableMsBetween(from, to, maxDays = PACE_MAX_DAYS) {
+// Build the active parts of a window once. The same spans drive the elapsed
+// fraction, run-out time, budget, ruler ticks and chart. Clamp to the actual
+// window since resets need not fall on a day boundary.
+export function activeTime(from, to, maxDays = PACE_MAX_DAYS, schedule = null) {
+  const spans = [];
   let total = 0;
   let day = localMidnight(from);
   for (let i = 0; i < maxDays && day < to; i++) {
     const end = nextLocalMidnight(day);
-    total += Math.max(0, Math.min(end, to) - Math.max(usableStart(day), from));
+    const date = new Date(day);
+    const periods = (schedule ?? DEFAULT_WEEK)[(date.getDay() + 6) % 7];
+    // Map the same wall-clock periods onto each side of a clock change,
+    // in chronological order. Missing minutes have no intersection and
+    // repeated minutes count on each pass only when scheduled.
+    const midnight = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+    let part = day;
+    while (part < end) {
+      const offset = new Date(part).getTimezoneOffset();
+      const until = offsetEnd(part, end, offset);
+      const base = midnight + offset * 60_000;
+      for (const [a, b] of periods) {
+        const start = Math.max(from, part, base + a * 60_000);
+        const stop = Math.min(to, until, base + b * 60_000);
+        if (stop <= start) continue;
+        spans.push([start, stop]);
+        total += stop - start;
+      }
+      part = until;
+    }
     day = end;
   }
-  return total;
+  const dayMs = schedule ? averageMinutes(schedule) * 60000 : USABLE_DAY_MS;
+  return new ActiveTime(from, to, spans, total, dayMs);
 }
 
-// The moment at which `ms` of usable time has passed after `from`, or null.
-export function addUsableMs(from, ms, maxDays = PACE_MAX_DAYS) {
-  let left = ms;
-  let day = localMidnight(from);
-  for (let i = 0; i < maxDays; i++) {
-    const end = nextLocalMidnight(day);
-    const start = Math.max(usableStart(day), from);
-    const span = Math.max(0, end - start);
-    if (left <= span) return Math.trunc(start + left); // as a Date would hold it
-    left -= span;
-    day = end;
+class ActiveTime {
+  constructor(from, to, spans, total, dayMs) {
+    Object.assign(this, { from, to, spans, total, dayMs });
   }
-  return null;
+
+  elapsed(t) {
+    let n = 0;
+    for (const [a, b] of this.spans) {
+      if (t <= a) break;
+      n += Math.min(t, b) - a;
+    }
+    return n;
+  }
+
+  after(t, ms) {
+    for (const [a, b] of this.spans) {
+      if (b <= t) continue;
+      const start = Math.max(a, t);
+      if (ms <= b - start) return Math.trunc(start + ms);
+      ms -= b - start;
+    }
+    return null;
+  }
+
+  firstDay(t) { return this.elapsed(t) < this.dayMs; }
+
+  even(t) { return this.total ? 100 * this.elapsed(t) / this.total : 0; }
+
+  // Walk the spans once, even for a month with several breaks each day.
+  line(start, end, value) {
+    const points = [[start, value(0)]];
+    let used = 0;
+    for (const [a, b] of this.spans) {
+      if (b <= start || a >= end) continue;
+      if (a > points[points.length - 1][0]) points.push([a, value(used)]);
+      used += Math.min(b, end) - Math.max(start, a);
+      points.push([Math.min(b, end), value(used)]);
+    }
+    if (points[points.length - 1][0] < end) points.push([end, value(used)]);
+    return points;
+  }
 }
 
-// → null (no reading), { state: "out" }, or { state: "ok", projected, runsOutAt, budgetPerDay,
-// rate }: `rate` is the week's average, in percent per usable millisecond (the floored one).
-// `windowMs`: the limit's window; the statusline's is always a week. Codex's weekly window is
-// measured the same way, and Copilot's month with maxDays MONTH_MAX_DAYS.
-export function pace(pct, resets, now, windowMs = WEEK_MS, maxDays = PACE_MAX_DAYS) {
-  if (pct == null || !resets || resets <= now) return null;
+export function usableMsBetween(from, to, maxDays, schedule) {
+  return activeTime(from, to, maxDays, schedule).total;
+}
+
+export function addUsableMs(from, ms, maxDays, schedule) {
+  return activeTime(from, Infinity, maxDays, schedule).after(from, ms);
+}
+
+export function pace(pct, resets, now, windowMs = WEEK_MS, maxDays, schedule) {
+  return forecast(pct, now, activeTime(resets - windowMs, resets, maxDays, schedule));
+}
+
+export function forecast(pct, now, time) {
+  if (pct == null || !time.to || time.to <= now) return null;
   if (pct >= 100) return { state: "out" };
-  const windowStart = resets - windowMs;
-  const total = usableMsBetween(windowStart, resets, maxDays);
-  if (total <= 0) return null;
-  const elapsed = Math.min(total, Math.max(usableMsBetween(windowStart, now, maxDays), USABLE_DAY_MS));
+  const { total, dayMs } = time;
+  // A short window can fall entirely on days off.
+  if (!total) return { state: "ok", projected: pct, runsOutAt: null, budgetPerDay: null, rate: 0 };
+  const spent = time.elapsed(now);
+  const elapsed = Math.min(total, Math.max(spent, dayMs));
   const projected = pct * total / elapsed;
-  let runsOutAt = null;
-  if (projected > 100) {
-    const at = addUsableMs(now, (100 - pct) * elapsed / pct, maxDays);
-    if (at !== null && at < resets) runsOutAt = at;
-  }
-  const left = usableMsBetween(now, resets, maxDays);
-  const budgetPerDay = left >= USABLE_DAY_MS ? (100 - pct) * USABLE_DAY_MS / left : null;
+  const at = projected > 100 ? time.after(now, (100 - pct) * elapsed / pct) : null;
+  const runsOutAt = at !== null && at < time.to ? at : null;
+  const left = total - spent;
+  const budgetPerDay = left >= dayMs ? (100 - pct) * dayMs / left : null;
   return { state: "ok", projected, runsOutAt, budgetPerDay, rate: pct / elapsed };
 }
 
@@ -135,23 +192,24 @@ export function burn(week, at, now) {
   return { perHour, runsOutAt };
 }
 
-// The even pace at `t`: the share of the window's usable time gone by then.
-export function evenAt(start, end, t, maxDays = PACE_MAX_DAYS) {
-  const total = usableMsBetween(start, end, maxDays);
-  return total > 0 ? 100 * usableMsBetween(start, Math.min(Math.max(t, start), end), maxDays) / total : 0;
+export function evenAt(start, end, t, maxDays, schedule) {
+  return activeTime(start, end, maxDays, schedule).even(t);
 }
 
-// Every moment in [from, to] where the even pace or the projection changes slope: the ends,
-// each 08:00 and each midnight. Straight lines between them draw the staircase exactly.
-export function bends(from, to, maxDays = PACE_MAX_DAYS) {
-  const out = [from];
-  let day = localMidnight(from);
-  for (let i = 0; i < maxDays + 1 && day < to; i++) {
-    const s = usableStart(day), e = nextLocalMidnight(day);
-    if (s > from && s < to) out.push(s);
-    if (e > from && e < to) out.push(e);
-    day = e;
+// Every boundary of a break is a change of slope.
+export function bends(from, to, maxDays, schedule) {
+  return activeTime(from, to, maxDays, schedule).line(from, to, n => n).map(([t]) => t);
+}
+
+export function chartForecast(time, pct, now, historyStart = time.from, p = forecast(pct, now, time)) {
+  const { to, total } = time;
+  const even = time.line(historyStart, to, n => total ? 100 * n / total : 0);
+  let projection = null;
+  if (p?.state === "ok") {
+    const left = total - time.elapsed(now);
+    // During the first active day the projection still ends at the floored estimate.
+    const rate = p.runsOutAt ? p.rate : left > 0 ? (p.projected - pct) / left : 0;
+    projection = time.line(now, p.runsOutAt ?? to, n => Math.min(100, pct + rate * n));
   }
-  out.push(to);
-  return out;
+  return { pace: p, verdict: p ? verdict(p) : null, even, projection };
 }

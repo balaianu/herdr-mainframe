@@ -236,7 +236,7 @@ test('Copilot months: kept in copilot.json, the earlier ones printed with their 
   assert.deepEqual(Object.keys(kept.months).sort(), [String(OLD_RESETS), String(RESETS)]);
   // limits.json and history.json keep their own keys only.
   const limits = JSON.parse(fs.readFileSync(path.join(state, 'limits.json'), 'utf8'));
-  assert.deepEqual(Object.keys(limits).sort(), ['claudeChecks', 'claudeWeeks', 'codexWeeks', 'v']);
+  assert.deepEqual(Object.keys(limits).sort(), ['claudeAt', 'claudeChecks', 'claudeWeeks', 'codexWeeks', 'v']);
   const hist = JSON.parse(fs.readFileSync(path.join(state, 'history.json'), 'utf8'));
   assert.deepEqual(Object.keys(hist).sort(), ['paths', 'rows', 'sessions', 'v']);
   // The old call's day is settled: kept in history with its requests.
@@ -576,6 +576,239 @@ test('the agent switches: --no-<agent> reads nothing of it, and prints the agent
   const r = spawnSync(process.execPath, [SCRIPT, '--home', fx.home, '--now', String(NOW), '--no-state', '--limits', '--no-claude'], { encoding: 'utf8' });
   assert.equal(JSON.parse(r.stdout).limits.claude, null);
 });
+
+test('a session shared by a worktree and its repository stays counted once after a split and rejoin', t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'copilot-worktree-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const tree = path.join(home, '.herdr', 'worktrees', 'demo', 'feature'), repo = path.join(home, 'code', 'demo');
+  const old = NOW - 12 * DAY;
+  const file = id => path.join(home, '.copilot', 'session-state', id, 'events.jsonl');
+  const usage = (id, out) => call(old, id, 'demo', { in: 0, out, aiu: 0.1 });
+  put(file('x'), jl(start(old, tree), usage('a', 40), resume(old, repo), usage('b', 20)));
+  put(file('y'), jl(start(old, tree), usage('c', 15)));
+  const folder = name => path.join(home, '.claude', 'projects', name, name + '.jsonl');
+  const nameRepo = name => put(folder(name), jl({ type: 'user', cwd: path.join(home, name, 'demo'), timestamp: iso(old), sessionId: name }));
+  nameRepo('code');
+  const scan = () => run(home, ['--no-devcontainers']);
+  const check = () => {
+    const doc = scan();
+    assert.deepEqual(cop(doc).map(r => [r.project, r.out, r.aiu, r.pr]), [[repo, 75, 0.3, 3]]);
+    assert.deepEqual(doc.sessions.map(s => [s.project, s.n]), [[repo, 2]]);
+  };
+  check();
+  put(file('x'), jl(start(old, tree), usage('a', 40)));
+  check(); // The repository half of the same session is temporarily unreadable.
+  fs.rmSync(file('x'));
+  nameRepo('other');
+  assert.equal(scan().sessions.length, 2);
+  fs.rmSync(folder('other'));
+  check();
+});
+
+test('a fuller direct session count accepts a newly discovered worktree overlap', t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'copilot-joined-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const tree = path.join(home, '.herdr', 'worktrees', 'demo', 'branch'), repo = path.join(home, 'code', 'demo');
+  const file = id => path.join(home, '.copilot', 'session-state', id, 'events.jsonl');
+  const old = NOW - 12 * DAY, usage = id => call(old, id, 'demo', { in: 0, out: 10 });
+  const scan = () => run(home, ['--no-devcontainers']);
+  put(file('x'), jl(start(old, repo), usage('x')));
+  put(file('y'), jl(start(old, repo), usage('y')));
+  assert.equal(scan().sessions[0].n, 2);
+  fs.rmSync(file('y'));
+  put(file('x'), jl(start(old, repo), usage('x'), resume(old, tree), usage('z')));
+  for (const doc of [scan(), scan()]) assert.deepEqual(doc.sessions.map(r => r.n), [2]);
+});
+
+function copilotHistory(t) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'copilot-history-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const tree = path.join(home, '.herdr', 'worktrees', 'demo', 'branch'), repo = path.join(home, 'code', 'demo');
+  const file = path.join(home, '.copilot', 'session-state', 'x', 'events.jsonl');
+  const old = NOW - 12 * DAY, state = path.join(home, 'state');
+  const scan = (...args) => run(home, ['--no-devcontainers', '--state', state, ...args]);
+  const legacy = () => {
+    const { rows, sessions } = scan('--no-state');
+    put(path.join(state, 'history.json'), JSON.stringify({ v: 1, paths: 1, rows, sessions }));
+  };
+  const nameRepo = () => put(path.join(home, '.claude', 'projects', 'demo', 'name.jsonl'),
+    jl({ type: 'user', cwd: repo, timestamp: iso(old), sessionId: 'name' }));
+  return { tree, repo, file, old, scan, legacy, nameRepo, state };
+}
+
+function shutdown(out) {
+  return ev('session.shutdown', NOW, { modelMetrics: {
+    demo: { requests: { count: 1, cost: 1 }, usage: { inputTokens: 30, outputTokens: out, cacheReadTokens: 10 } },
+  } });
+}
+
+for (const appended of [false, true]) {
+  test('Copilot shutdown counters across files with an appended reply = ' + appended, t => {
+    const { tree, repo, file, old, scan, legacy, nameRepo } = copilotHistory(t);
+    const second = path.join(path.dirname(file), '..', 'y', 'events.jsonl');
+    const reply = (id, out) => ev('assistant.message', old, { messageId: id, outputTokens: out });
+    put(file, jl(start(old, tree), reply('a', 40)));
+    put(second, jl(start(old, tree), reply('b', 40)));
+    legacy();
+    fs.appendFileSync(file, jl(shutdown(40)));
+    fs.appendFileSync(second, jl(shutdown(40)));
+    if (appended) fs.appendFileSync(file, jl(resume(old, tree), reply('c', 10)));
+    nameRepo();
+    for (const doc of [scan(), scan()]) {
+      assert.deepEqual(cop(doc).map(r => [r.project, r.n, r.in, r.cr, r.out, r.pr]),
+        [[repo, appended ? 3 : 2, 40, 20, appended ? 90 : 80, 2]]);
+      assert.deepEqual(doc.sessions.map(s => [s.project, s.n]), [[repo, 2]]);
+    }
+  });
+}
+
+test('a later append keeps Copilot shutdown counters already included in the old total', t => {
+  const { tree, repo, file, old, scan, legacy, nameRepo } = copilotHistory(t);
+  const reply = (id, out) => ev('assistant.message', old, { messageId: id, outputTokens: out });
+  put(file, jl(start(old, tree), reply('a', 40), shutdown(40)));
+  legacy();
+  fs.appendFileSync(file, jl(resume(old, tree), reply('b', 10)));
+  nameRepo();
+  for (const doc of [scan(), scan()]) {
+    assert.deepEqual(cop(doc).map(r => [r.project, r.n, r.in, r.cr, r.out, r.pr]), [[repo, 2, 20, 10, 50, 1]]);
+    assert.deepEqual(doc.sessions.map(s => [s.project, s.n]), [[repo, 1]]);
+  }
+});
+
+test('a Copilot shutdown after an older save cannot absorb missing direct input', t => {
+  const { tree, repo, file, old, scan, legacy, nameRepo } = copilotHistory(t);
+  nameRepo();
+  put(file, jl(start(old, tree), ev('assistant.message', old, { messageId: 'a', outputTokens: 40 })));
+  scan();
+  const direct = path.join(path.dirname(file), '..', 'y', 'events.jsonl');
+  put(direct, jl(start(old, repo), call(old, 'b', 'unknown', { in: 20, cr: 10, out: 10 })));
+  legacy();
+  fs.rmSync(direct);
+  fs.appendFileSync(file, jl(shutdown(40)));
+  for (const doc of [scan(), scan()]) {
+    assert.deepEqual(cop(doc).map(r => [r.project, r.n, r.in, r.cr, r.out, r.pr]), [[repo, 2, 40, 20, 50, 2]]);
+    assert.deepEqual(doc.sessions.map(s => [s.project, s.n]), [[repo, 2]]);
+  }
+});
+
+for (const backdated of [false, true]) {
+  test('credited Copilot shutdown counters stay credited when the worktree accounts for more replies, back-dated = ' + backdated, t => {
+    const { tree, repo, file, old, scan, legacy, nameRepo } = copilotHistory(t);
+    const reply = (id, out, ts = old) => ev('assistant.message', ts, { messageId: id, outputTokens: out });
+    nameRepo();
+    put(file, jl(start(old, tree), reply('a', 40), shutdown(40)));
+    const day = cop(scan())[0].d;
+    // An older writer is the first to save a second session of the worktree.
+    put(path.join(path.dirname(file), '..', 'y', 'events.jsonl'), jl(start(old, tree), reply('b', 10)));
+    legacy();
+    // Resuming the first session changes its file after that save.
+    const at = backdated ? old : NOW - H;
+    fs.appendFileSync(file, jl(resume(at, tree), reply('c', 10, at)));
+    for (const doc of [scan(), scan()]) {
+      const rows = cop(doc).filter(r => r.d === day);
+      assert.deepEqual(rows.map(r => [r.project, r.in, r.cr, r.pr]), [[repo, 20, 10, 1]]);
+      if (!backdated) assert.deepEqual(rows.map(r => [r.n, r.out]), [[2, 50]]);
+    }
+  });
+}
+
+test('an older reader can forward retained totals without disclosing the worktree breakdown', t => {
+  const { tree, repo, file, old, scan, state } = copilotHistory(t);
+  const usage = id => call(old, id, 'demo', { in: 0, out: 10 });
+  put(file, jl(start(old, tree), usage('a'), resume(old, repo), usage('b')));
+  const first = scan();
+  fs.rmSync(file);
+  // The previous reader returns settled rows and sessions verbatim.
+  const history = path.join(state, 'history.json');
+  const check = () => {
+    const saved = JSON.parse(fs.readFileSync(history, 'utf8'));
+    assert.deepEqual(saved.rows, first.rows);
+    assert.deepEqual(saved.sessions, first.sessions);
+  };
+  check();
+  // Also clean up an earlier build's inline details when all files are gone.
+  const { v, paths, rows, sessions } = JSON.parse(fs.readFileSync(path.join(state, 'worktrees.json'), 'utf8'));
+  assert.ok(sessions[0].parts.some(r => r.shared));
+  put(history, JSON.stringify({ v, paths, rows, sessions }));
+  assert.deepEqual(scan().sessions, first.sessions);
+  check();
+});
+
+test('a Copilot shutdown summary enriches the original worktree reply after discovery', t => {
+  const { tree, repo, file, old, scan, legacy, nameRepo } = copilotHistory(t);
+  put(file, jl(start(old, tree), ev('assistant.message', old, { messageId: 'a', outputTokens: 40 })));
+  legacy();
+  fs.appendFileSync(file, jl(shutdown(40)));
+  nameRepo();
+  for (const doc of [scan(), scan()]) {
+    assert.deepEqual(cop(doc).map(r => [r.project, r.n, r.in, r.cr, r.out, r.pr]), [[repo, 1, 20, 10, 40, 1]]);
+    assert.deepEqual(doc.sessions.map(s => [s.project, s.n]), [[repo, 1]]);
+  }
+});
+
+test('an older collector adding Copilot AI Credits cannot double those credits on upgrade', t => {
+  const { tree, file, old, scan, legacy, nameRepo } = copilotHistory(t);
+  const record = aiu => put(file, jl(start(old, tree), call(old, 'a', 'demo', { in: 0, out: 40, aiu })));
+  nameRepo();
+  record();
+  scan();
+  record(0.1);
+  legacy();
+  for (const doc of [scan(), scan()]) assert.deepEqual(cop(doc).map(r => [r.out, r.aiu]), [[40, 0.1]]);
+});
+
+test('a stale worktree scan cannot forget a newer shared session', t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'copilot-stale-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const tree = path.join(home, '.herdr', 'worktrees', 'demo', 'branch'), repo = path.join(home, 'code', 'demo');
+  const file = id => path.join(home, '.copilot', 'session-state', id, 'events.jsonl');
+  const old = NOW - 12 * DAY, usage = id => call(old, id, 'demo', { in: 0, out: 10 });
+  const scan = at => run(home, ['--no-devcontainers', '--now', String(at)]);
+  put(file('x'), jl(start(old, tree), usage('a'), resume(old, repo), usage('b')));
+  const first = scan(NOW);
+  assert.deepEqual(first.sessions.map(s => [s.project, s.n]), [[repo, 1]]);
+  fs.rmSync(file('x'));
+  put(file('y'), jl(start(old, tree), usage('c')));
+  assert.deepEqual(scan(NOW - 1000).sessions, first.sessions);
+  put(path.join(home, '.claude', 'projects', 'demo', 'name.jsonl'), jl({ type: 'user', cwd: repo, timestamp: iso(old), sessionId: 'name' }));
+  assert.deepEqual(scan(NOW + 1000).sessions.map(s => [s.project, s.n]), [[repo, 2]]);
+});
+
+for (const expired of [false, true]) {
+  test('session overlap follows the participating worktrees ' + (expired ? 'after deletion' : 'on each scan'), t => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'copilot-origins-'));
+    t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+    const tree = path.join(home, '.herdr', 'worktrees'), parent = path.join(home, 'code', 'demo');
+    const a = path.join(tree, 'demo', 'branch', 'src'), b = path.join(tree, 'src', 'branch');
+    const repo = path.join(parent, 'src'), old = NOW - 12 * DAY;
+    const folder = name => path.join(home, '.claude', 'projects', name, name + '.jsonl');
+    const nameRepo = (name, cwd) => put(folder(name), jl({ type: 'user', cwd, timestamp: iso(old), sessionId: name }));
+    const session = (id, ...dirs) => {
+      const file = path.join(home, '.copilot', 'session-state', id, 'events.jsonl');
+      put(file, jl(...dirs.flatMap((dir, i) => [
+        (i ? resume : start)(old + i, dir), call(old + i, id + i, 'demo', { in: 0, out: 10 }),
+      ])));
+      return file;
+    };
+    nameRepo('parent', parent);
+    nameRepo('repo', repo);
+    if (expired) session('first', a);
+    else session('first', a, repo);
+    const second = session('second', b, repo);
+    if (expired) session('third', b);
+    const scan = () => run(home, ['--no-devcontainers']);
+    assert.deepEqual(scan().sessions.map(s => s.n), [expired ? 3 : 2]);
+    if (expired) fs.rmSync(second);
+    nameRepo('ambiguous', path.join(home, 'other', expired ? 'demo' : 'src'));
+    for (const doc of [scan(), scan()]) {
+      assert.equal(doc.sessions.find(s => s.project === repo).n, 2);
+      assert.equal(sum(doc.sessions, 'n'), 3);
+      assert.ok(doc.sessions.every(s => Object.keys(s).sort().join() === 'agent,box,d,n,project,where'));
+    }
+    fs.rmSync(folder('ambiguous'));
+    assert.deepEqual(scan().sessions.map(s => s.n), [expired ? 3 : 2]);
+  });
+}
 
 test('history of an agent turned off stays kept, out of the answer', () => {
   const state = fs.mkdtempSync(path.join(os.tmpdir(), 'usage-copilot-keep-'));

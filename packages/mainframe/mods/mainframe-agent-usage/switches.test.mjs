@@ -1,34 +1,35 @@
-import { runRemote } from "./remote-run.js";
+import { usageView as view } from "../../../../docs/tests/usage-host.mjs";
+import { prepareRemote, runRemote } from "./remote-run.js";
 import * as mode from "./usage-mode.js";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
-import { events, functionsFrom, view } from "../../../../docs/tests/mod-view.mjs";
+import { events, functionsFrom } from "../../../../docs/tests/mod-view.mjs";
 import { AGENTS, AGENT_IDS, COLLECT_DEVCONTAINERS, QUOTA_AGENTS, QUOTA_AGENT_IDS, agentKey, agentOf, agentsOn, quotaAgentsOn } from "./usage-agents.js";
 import * as reduce from "./reduce.js";
 import { HOUR_MS, WEEK_MS } from "./pace.js";
 import { byDanger, limitBlock, verdict, widgetRows } from "./limits.js";
 import * as rules from "./model-rules.js";
-import { beginCheck, hostName, ONLINE_CHECKS, mergeAgy, codexFiveHour, settingsSources, POLL_SOURCES, quotaPrefs, collectionKey, quotaFlags, subscriptionName, linkedViewAt } from "./subscriptions.js";
+import { beginCheck, hostName, ONLINE_CHECKS, mergeAgy, codexFiveHour, settingsSources, POLL_SOURCES, quotaPrefs, collectionKey, quotaFlags, subscriptionName, visibleAgy, linkedViewAt } from "./subscriptions.js";
 
 const source = name => new URL(name, import.meta.url);
 const dashboard = "mainframe-agent-usage.limits";
-const panel = { ...mode, layoutOptions: () => ({}), codexFiveHour, quotaPrefs, collectionKey, quotaFlags, subscriptionName, linkedViewAt, shared: () => undefined, AGENT_LIST: AGENTS, AGENT_IDS, COLLECT_DEVCONTAINERS, QUOTA_AGENT_IDS, agentOf, agentsOn, HOUR_MS, WEEK_MS };
+const panel = { ...mode, prepareRemote, layoutOptions: () => ({}), codexFiveHour, quotaPrefs, collectionKey, quotaFlags, subscriptionName, visibleAgy, linkedViewAt, shared: () => undefined, AGENT_LIST: AGENTS, AGENT_IDS, COLLECT_DEVCONTAINERS, QUOTA_AGENT_IDS, agentOf, agentsOn, HOUR_MS, WEEK_MS };
 
 test("the widget applies switches on redraw and ignores a poll for the old selection", async () => {
   const { cx, settle } = events();
   const now = Date.now(), week = { at: now, pct: 0, resets: now + WEEK_MS };
-  const state = { [dashboard]: { at: now, claude: week, codex: { week }, copilot: { ...week, start: now - WEEK_MS }, agy: week, devin: week },
+  const state = { [dashboard]: { at: now, claude: week, codex: { week }, copilot: { ...week, start: now - WEEK_MS }, agy: { gemini: { label: "Agy Gemini", at: now, week } }, devin: week },
     "mainframe-agent-usage.agyQuotaNetwork": true };
   const shared = key => state[key];
   const mod = view(source("glance.js"), { layoutOptions: () => ({}), shared, mergeAgy, codexFiveHour, settingsSources, POLL_SOURCES, setShared: (key, value) => { state[key] = value; }, checking: () => true, app: () => ({ active: true }), AGENTS, quotaAgentsOn, quotaPrefs, widgetRows,
     theme: () => ({}), layout: () => null });
   mod.init(cx, "side");
-  mod.side = (_t, rows) => rows.map(r => r.agent);
+  mod.side = (_t, rows) => rows.map(r => r.agent.split(":")[0]);
   const polls = [];
   mod.readLimits = async on => { polls.push(AGENT_IDS.filter(on)); return {}; };
   mod.readClaude = async () => week;
-  mod.readAgy = async () => week;
+  mod.readAgy = async () => state[dashboard].agy;
   let release;
   mod.readCodex = () => new Promise(resolve => { release = resolve; });
   assert.deepEqual(mod.render(cx), QUOTA_AGENT_IDS);
@@ -149,7 +150,7 @@ test("every host runs the collector from a file locally and through runRemote on
       shared: key => ["mainframe-agent-usage.opencode", "mainframe-agent-usage.collectDevcontainers"].includes(key) ? false : undefined,
       app: () => ({ platform }), appHome: () => "/fixture", exec, readTextFile: async () => "collector source",
       machines: () => [{ name: null }, { name: "box", layout: "ready" }, { name: "offline", layout: "unavailable" }],
-      runRemote: async (execute, machine, text, flags, options) => {
+      runRemote: async (execute, machine, { text }, flags, options) => {
         remote.push([execute, machine, text, [...flags], options.tz, options.timeout]);
         return answer;
       },
@@ -294,6 +295,39 @@ function usage(tokens, project = "/demo/code/app", agent = "claude") {
   const rows = [{ agent, project, model: agent, d: day, in: tokens }];
   return { code: 0, stdout: JSON.stringify({ rows }) };
 }
+
+test("eight remote launches share one collector hash and byte count per scan", async () => {
+  const names = Array.from({ length: 8 }, (_, i) => "box" + i);
+  let text, reads = 0, passes = 0;
+  const { mod, cx, calls, timers } = dashboardScan(names, {}, {
+    readTextFile: async () => {
+      reads++;
+      // Count full passes without depending on the speed of the test host.
+      return { length: text.length, charCodeAt(i) {
+        if (i === 0) passes++;
+        return text.charCodeAt(i);
+      } };
+    },
+  });
+  // A same-size edit on refresh must select a different cached copy.
+  for (const [next, hash] of [["first é", "5c216dae"], ["other é", "21c13752"]]) {
+    text = next;
+    const job = mod.collect(cx);
+    await turn();
+    assert.deepEqual(calls.map(c => c.machine), [null, ...names]);
+    assert.equal(reads, 1);
+    assert.equal(passes, 2, "one hash and one UTF-8 count");
+    calls.shift().resolve(usage(10));
+    for (const call of calls.splice(0)) {
+      assert.deepEqual(call.args.slice(3, 5), [`.cache/herdr-agent-usage/collect-${hash}-8.mjs`, "8"]);
+      call.resolve({ code: 127, stderr: "node: not found" });
+    }
+    await job;
+    assert.equal(timers.size, 0);
+    assert.deepEqual(Array.from(mod.snap.machines, m => m.error), names.map(() => "node: not found"));
+    reads = passes = 0;
+  }
+});
 
 test("a cold dashboard shows replies progressively and saves only after the remaining machines time out", async () => {
   const state = { "mainframe-agent-usage.agyQuotaNetwork": true };
@@ -470,7 +504,7 @@ test("local failure leaves an unfinished remote check interrupted and preserves 
   const success = Date.now() - 60_000;
   const state = { [provider.key]: true, [ONLINE_CHECKS]: [{ id: provider.id, host: "slow", ok: true, success, started: success }] };
   const { mod, cx, calls, shared } = dashboardScan(["slow", "fast"], state);
-  const quota = { code: 0, stdout: JSON.stringify({ rows: [], limits: { agy: { at: Date.now() } } }) };
+  const quota = { code: 0, stdout: JSON.stringify({ rows: [], limits: { agy: { gemini: { label: "Agy Gemini", at: Date.now(), week: { pct: 10, resets: Date.now() + WEEK_MS } } } } }) };
   const job = mod.collect(cx);
   await turn();
   const [local, slow, fast] = calls;
@@ -544,4 +578,38 @@ test("a replacement scan keeps a preview filter until the final reply settles it
     await settle();
     assert.equal(mod.ensure(cx).T, present ? 50 : 120);
   }
+});
+
+test("WSL runs only the local dashboard in Linux and reads the remote source from Windows", async () => {
+  const paths = [], launches = [];
+  const { mod, cx, calls } = dashboardScan(["box"], { [COLLECT_DEVCONTAINERS]: false }, {
+    readTextFile: async path => { paths.push(path); return "collector"; },
+    host: {
+      appHome: () => "D:\\Demo App", settings: () => ({ wsl: "Debian" }),
+      sh: async (args, opts) => { launches.push([[...args.slice(3)], opts.timeout]); return usage(10); },
+    },
+  });
+  const job = mod.collect(cx);
+  await turn();
+  assert.deepEqual(paths, ["D:\\Demo App/mods/mainframe-agent-usage/collect.mjs"]);
+  assert.deepEqual(launches, [[["D:\\Demo App\\mods\\mainframe-agent-usage\\collect.mjs", "--no-devcontainers"], 120_000]]);
+  assert.deepEqual(calls.map(c => c.machine), ["box"]);
+  calls[0].resolve(usage(20));
+  await job;
+  assert.equal(mod.failed, null);
+  assert.equal(mod.snap.ranges.week.T, 30);
+});
+
+test("the dashboard shows the Node error and keeps its details out of Hide Names", async () => {
+  const { mod, cx, calls } = dashboardScan([]);
+  const job = mod.collect(cx);
+  const reason = "Error: Cannot find module '/fixture/collect.mjs'";
+  const stderr = "node:internal/modules/cjs/loader:1520\n  throw err;\n  ^\n\n" + reason + "\n    at loader";
+  calls[0].resolve({ code: 1, stderr });
+  await job;
+  const { failureMessage } = functionsFrom(source("main.js"), { ...panel, View: class {} }, ["failureMessage"]);
+  assert.equal(mod.failed, stderr);
+  assert.equal(failureMessage(mod.failed, false), reason);
+  assert.doesNotMatch(failureMessage(mod.failed, true), /fixture/);
+  assert.equal(failureMessage("node: not found\nmore", false), "node: not found");
 });

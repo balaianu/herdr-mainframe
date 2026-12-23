@@ -35,7 +35,7 @@
 // older document leaves that part out. The results are plain data, small enough to keep as the
 // snapshot shown at the next open.
 
-import { pace, verdict, burn, evenAt, bends, usableMsBetween, WEEK_MS, HOUR_MS, MONTH_MAX_DAYS } from "./pace.js";
+import { activeTime, chartForecast, burn, WEEK_MS, HOUR_MS, MONTH_MAX_DAYS } from "./pace.js";
 import { isOther, priceFor, priceOf } from "./model-rules.js";
 import { subscriptionReadings, copilotReadings, mergeAgy, codexFiveHour } from "./subscriptions.js";
 import { AGENT_IDS, QUOTA_AGENT_IDS, usesOtherRules } from "./usage-agents.js";
@@ -221,7 +221,7 @@ export function prepare(docs, now, rules = {}, prices = {}) {
     for (const id of QUOTA_AGENT_IDS) {
       const reading = doc.limits?.[id];
       if (id === "agy" && reading) {
-        limits[id] = mergeAgy(limits[id], { ...reading, weekMachine: machine, shortMachine: machine }, now);
+        limits[id] = mergeAgy(limits[id], reading, now, machine);
       } else if (reading && (!limits[id] || reading.at > limits[id].at)) {
         limits[id] = id === "copilot" ? { ...reading, cacheMachine: machine } : reading;
       }
@@ -416,7 +416,7 @@ export function weekView(data, now, agent = "claude") {
   const month = agent === "copilot";
   const lim = data[agent];
   const week = month ? lim?.month : lim?.week;
-  const origin = agent === "agy" ? { shortAt: lim?.shortAt, weekMachine: lim?.weekMachine, shortMachine: lim?.shortMachine } : {};
+  const origin = agent === "agy" && lim ? { label: lim.label, shortAt: lim.shortAt, weekMachine: lim.weekMachine, shortMachine: lim.shortMachine } : {};
   const SLOT = month ? DAY_MS : HOUR_MS;
   const len = month ? (week?.resets && week?.start && week.start < week.resets ? week.resets - week.start : 30 * DAY_MS) : WEEK_MS;
   const days = month ? MONTH_MAX_DAYS : undefined;
@@ -444,7 +444,8 @@ export function weekView(data, now, agent = "claude") {
   const end = week.resets, upto = Math.min(now, end);
   // A reply at the exact start (or within a producer's reset rounding)
   // still carries a measured value. Keep the start point before that reply.
-  const start = lim.source ? Math.min(end - len, lim.at - 1) : end - len;
+  const windowStart = end - len;
+  const start = lim.source ? Math.min(windowStart, lim.at - 1) : windowStart;
   const rows = windowRows(data, agent, start, upto, month);
   const wt = weigher(rows);
   const ranked = rank(rows, wt);
@@ -528,21 +529,14 @@ export function weekView(data, now, agent = "claude") {
   const points = bandCost.map((c) => (total > 0 ? c / total * week.pct : 0));
   const share = ranked.map(([k, v]) => [k, round2(total > 0 ? v / total * week.pct : 0)]);
   const ptsRest = round2(share.slice(POINTS_MOST).reduce((a, x) => a + x[1], 0) + (total > 0 ? 0 : week.pct));
-  const p = pace(week.pct, end, now, len, days);
-  const v = p ? verdict(p) : null;
-  const even = bends(start, end, days).map((t) => [t, evenAt(start, end, t, days)]);
-  let projection = null;
-  if (p?.state === "ok" && now < end) {
-    const to = p.runsOutAt ?? end;
-    const left = usableMsBetween(now, end, days);
-    // Over: the week's own rate, which lands on 100 at runsOutAt. Not over: the line that ends
-    // where the statusline says, also on the first day, when its elapsed time is floored.
-    const rate = p.runsOutAt ? p.rate : left > 0 ? (p.projected - week.pct) / left : 0;
-    projection = bends(now, to, days).map((t) => [t, Math.min(100, week.pct + rate * usableMsBetween(now, t, days))]);
-  }
+  // Keep the snapshot compatible with older versions. The dashboard overlays
+  // a custom forecast on the selected reading, including restored and linked views.
+  // Only history may extend before the window. Pace stays at zero until it opens.
+  const chart = chartForecast(activeTime(windowStart, end, days), week.pct, now, start);
   return {
     agent, none: false, start, end, now: upto, pct: week.pct, at: lim.at, fiveHour: lim.fiveHour ?? null, ...origin,
-    samples, pace: p, verdict: v, burst: burn(week, lim.at, now), top, times, tops, even, projection,
+    ...(start < windowStart && { windowStart }),
+    samples, ...chart, burst: burn(week, lim.at, now), top, times, tops,
     cost: round2(cost), tok, est: round2(est), earlier, points, pts: share.slice(0, POINTS_MOST), ptsRest,
     readings: pts.slice(1).map(([t, v]) => [t, v]),
     // Kept so a week made again from `readings` (a restored snapshot's) still falls where it fell.
@@ -905,7 +899,7 @@ export function importedViews(data, quotas, prefs, now, snapshotAt = now) {
   }
   const views = {};
   // Keep hidden views so that showing a subscription requires no rescan.
-  for (const q of subscriptionReadings(native, quotas, { ...prefs, hidden: {} }, now, true)) {
+  for (const q of subscriptionReadings(native, quotas, { ...prefs, showHidden: true }, now, true)) {
     if (!q.source) continue;
     const split = QUOTA_AGENT_IDS.includes(q.id);
     const rows = split && Array.isArray(data.rows) ? data.rows : [];
