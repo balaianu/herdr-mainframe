@@ -79,6 +79,7 @@ skipped without ripgrep.
 ### Deliberate divergences to keep
 
 - **Agent count beside the mark, not on it.** Upstream sets the count as a badge on a space's mark. A badge there covers the mark that identifies the row in this look, and custom icons made labels drift. Every row has one 18 px mark slot, then a count and glyph column of one width (`statusWidth()`), with or without agents. The upstream badge tests are rewritten to assert the column.
+- **next-attention is `cmd-alt-a`.** Upstream's `cmd-alt-p` is the player's play/pause here. Check new upstream bindings against `keys.json` before adding them: a JSON merge overwrites silently.
 - `agent-row.js`, `agent-menu.js` and `tasks.js` carry family styling and must stay identical across the two sidebar mods (`check-shared.py`).
 - `agents.test.mjs` supplies stand-ins for the glyph helpers.
 
