@@ -41,9 +41,8 @@ export function zoomAt(current, target, point) {
   // The same spot in the picture stays under the pointer until an edge reaches the frame.
   const rx = point ? point.x - current.vw / 2 : 0, ry = point ? point.y - current.vh / 2 : 0;
   const maxX = panLimit(current.size.width * scale, current.vw);
-  const maxY = panLimit(current.size.height * scale, current.vh);
   return { mode: "custom", scale, panX: clamp(rx - (rx - current.panX) * ratio, -maxX, maxX),
-    panY: clamp(ry - (ry - current.panY) * ratio, -maxY, maxY) };
+    panY: clampPanY(current, ry - (ry - current.panY) * ratio, current.size.height * scale) };
 }
 
 export function stepScale(current, direction) {
@@ -80,4 +79,84 @@ export function labels(current) {
     : basis === "rendered" && vw >= 520 && size.hasIntrinsicSize ? `Rendered ${pixels}` : null;
   return { pct, tip: `${pct} of ${detail} · click to fit${beyond}`, actual, actualTip: `100% of ${detail}`,
     actualOn: current.mode === "custom" && Math.abs(scale - 1) <= 0.005, resolution };
+}
+
+// Position the current page relative to the frame centre. Unlike image pan,
+// a scroll can carry the centre through the gap and onto another page.
+const GAP = 14;
+// A page with a neighbour can move to the middle of the gap on that side.
+// At the ends of the document keep the usual single-image limits.
+export function clampPanY(at, y, height = at.height) {
+  const edge = panLimit(height, at.vh), gap = (height + GAP) / 2;
+  return clamp(y, at.hasNext ? -gap : -edge, at.hasPrevious ? gap : edge);
+}
+
+export function pageLayout(media, page, viewport, view, flowY) {
+  const tile = media.cache.get(page);
+  const at = layout(dimensions("pdf", tile?.asset ? tile : media), viewport, view);
+  at.hasPrevious = page > 1;
+  at.hasNext = page < media.pages;
+  const y = view?.mode === "custom" && !view.alignTop ? view.panY : at.panY;
+  at.panY = clampPanY(at, flowY ?? y ?? 0);
+  at.top = (at.vh - at.height) / 2 + at.panY;
+  return at;
+}
+
+export function scrollPages(d, viewport, dx, dy) {
+  const m = d.media;
+  let page = m.page, at = pageLayout(m, page, viewport, d.mediaView, d.flowY);
+  let y = at.panY + dy;
+  const pending = d.pendingScroll;
+  // A resize remeasures the current page with no vertical input. Keep any
+  // movement waiting for the next page, bounded by the new viewport.
+  if (dy) d.pendingScroll = null;
+  else if (pending) pending.dy = clamp(pending.dy, -viewport.height, viewport.height);
+  const direction = dy < 0 ? 1 : -1;
+  while (-direction * y > (at.height + GAP) / 2) {
+    const next = page + direction;
+    if (next < 1 || next > m.pages) break;
+    if (!m.cache.get(next)?.asset) {
+      // Keep the edge on screen until the neighbour arrives.
+      const limit = -direction * (at.height + GAP) / 2;
+      if (!m.cache.get(next)?.failed) {
+        const carried = pending?.page === next && pending.dy * dy > 0 ? pending.dy : 0;
+        d.pendingScroll = { page: next, dy: clamp(carried + y - limit, -viewport.height, viewport.height) };
+      }
+      y = limit;
+      break;
+    }
+    const before = at.height;
+    page = next;
+    at = pageLayout(m, page, viewport, d.mediaView);
+    y += direction * ((before + at.height) / 2 + GAP);
+  }
+  y = clampPanY(at, y);
+  if (page !== m.page) {
+    Object.assign(m, m.cache.get(page), { page });
+    d.page = page;
+    d.thumbY = null;
+  }
+  d.flowY = y;
+  if (at.mode === "custom") {
+    d.mediaView = { mode: "custom", scale: at.scale,
+      panX: clamp(at.panX + dx, -at.maxPanX, at.maxPanX), panY: y };
+  }
+}
+
+export function visiblePages(d, viewport, current) {
+  const m = d.media, top = current.top;
+  const items = [{ page: m.page, at: current, top }];
+  for (const dir of [-1, 1]) {
+    let edge = dir < 0 ? top : top + current.height;
+    for (let i = 1; i <= 12; i++) {
+      const page = m.page + dir * i;
+      if (page < 1 || page > m.pages) break;
+      const at = pageLayout(m, page, viewport, d.mediaView);
+      const y = dir < 0 ? edge - GAP - at.height : edge + GAP;
+      items.push({ page, at, top: y });
+      edge = dir < 0 ? y : y + at.height;
+      if (dir < 0 ? y < 0 : edge > current.vh) break;
+    }
+  }
+  return items;
 }

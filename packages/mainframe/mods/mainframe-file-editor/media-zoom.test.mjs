@@ -696,3 +696,210 @@ test("an unsized SVG keeps its source links and steps relative to fit; HTML keep
   editor.command("zoom-in", cx);
   assert.equal(html.mediaView, undefined);
 });
+
+test("an HTML snapshot says where it stops only when the page goes on", () => {
+  const { open, draw, nodes } = editorView();
+  const d = open("html", { width: 1080, height: 4056, cut: false });
+  draw();
+  assert.equal(nodes.has("fe-cut-1"), false);
+  d.media = { width: 1080, height: 8000, cut: true };
+  draw();
+  assert.match(texts(nodes.get("fe-cut-1")).join(""), /stops at 8.?000 px\. Use Open in Browser/);
+  assert.equal(nodes.get("fe-media-frame-1").items[0].props.h, 334 * 8000 / 1080);
+});
+
+function pagedPreview() {
+  const tiles = new Map();
+  for (let n = 1; n <= 3; n++) {
+    for (const key of [n, -n]) tiles.set(key, { asset: "page" + key, width: 900, height: 1800 });
+  }
+  return { ...page, ...tiles.get(1), cache: tiles };
+}
+
+test("continuous wheel movement shows both pages and keeps the gap steady in either direction", () => {
+  const { open, draw, fire, nodes } = editorView();
+  const d = open("pdf", pagedPreview());
+  draw();
+  const wheel = dy => { fire(frame, "on_scroll_wheel", { delta: { y: dy * appZoom } }); draw(); };
+  wheel(50);
+  assert.equal(d.flowY, 0);
+  wheel(-290);
+  assert.equal(d.page, 1);
+  const items = nodes.get(frame).items;
+  near(items[0].props.top, -278);
+  near(items[1].props.top, 312);
+  wheel(-10);
+  assert.equal(d.page, 2);
+  near(nodes.get(frame).items[0].props.top, 302);
+  assert.equal(nodes.get("fe-thumb-1-2").props.bg, "selected");
+  wheel(10);
+  assert.equal(d.page, 1);
+  near(nodes.get(frame).items[0].props.top, -278);
+  wheel(-2000);
+  assert.equal(d.page, 3);
+  near(d.flowY, 0);
+  fire("fe-thumbs-1", "on_click");
+  draw();
+  assert.equal(nodes.has("fe-rail-1"), false);
+  fire(frame, "on_scroll_wheel", { delta: { y: 80 }, modifiers: { control: true } });
+  assert.equal(d.page, 3);
+  assert.equal(d.mediaView.mode, "custom");
+});
+
+test("scrolling waits at a missing neighbour, then crosses to a different sized page", () => {
+  const media = pagedPreview();
+  const d = { media, page: 1, mediaView: { ...actual } };
+  media.cache.delete(2);
+  mediaZoom.scrollPages(d, split, 0, -1800);
+  assert.equal(d.page, 1);
+  near(d.flowY, -907);
+  media.cache.set(2, { asset: "landscape", width: 1800, height: 900 });
+  mediaZoom.scrollPages(d, split, 0, -15);
+  assert.equal(d.page, 2);
+  near(d.flowY, 442);
+  assert.equal(media.width, 1800);
+  mediaZoom.scrollPages(d, split, 0, 15);
+  mediaZoom.scrollPages(d, split, 0, 1);
+  assert.equal(d.page, 1);
+  near(d.flowY, -906);
+});
+
+test("a thumbnail requests the selected page and loading stays bounded in a long PDF", async () => {
+  const calls = [];
+  const previews = { binary: () => true, fileSize: () => "1 KiB", stamp: async () => ({ key: "a", size: 1024 }),
+    pageImage: async (media, n, thumb) => {
+      const key = thumb ? -n : n;
+      calls.push(key);
+      media.cache.set(key, { asset: "page" + key, width: 900, height: 1800 });
+    },
+    readMedia: async (_path, _on, _kind, _info, media, n) => ({ ...media, ...media.cache.get(n), page: n }) };
+  const { open, draw, fire, settle } = editorView({ previews });
+  const d = open("pdf", { ...pagedPreview(), pages: 5000 });
+  draw();
+  await settle();
+  assert.deepEqual(calls, [-4, -5]);
+  fire("fe-thumb-1-3", "on_click");
+  await settle();
+  assert.equal(d.page, 3);
+  draw();
+  await settle();
+  assert.ok(calls.includes(4));
+  assert.ok(calls.length < 10);
+});
+
+test("zoom and drag start at the displayed page position after scrolling between pages", () => {
+  const { open, draw, fire, nodes, editor, cx } = editorView();
+  const d = open("pdf", pagedPreview());
+  const top = () => nodes.get(frame).items[0].props.top;
+  const scroll = y => fire(frame, "on_scroll_wheel", { delta: { y: y * appZoom } });
+  draw();
+  scroll(-200);
+  draw();
+  near(top(), -188);
+  const anchor = { local_position: { x: 360, y: 200 } };
+  const pageY = (100 - top()) / 0.32;
+  fire(frame, "on_pinch", { ...anchor, delta: 0.15 });
+  draw();
+  near((100 - top()) / d.mediaView.scale, pageY);
+  editor.command("zoom-fit", cx);
+  draw();
+  near(top(), 12);
+  scroll(-200);
+  fire("fe-zoom-actual-1", "on_click");
+  draw();
+  near(d.mediaView.panY, -625);
+  scroll(-100);
+  draw();
+  const before = top();
+  fire(frame, "press-left", press(1));
+  fire(root, "on_window_mouse_move", moved(820, 920));
+  draw();
+  near(top(), before + 10);
+  editor.command("escape", cx);
+  draw();
+  near(top(), before);
+  editor.command("zoom-fit", cx);
+  scroll(-200);
+  fire(frame, "press-left", { ...press(2), ...anchor });
+  draw();
+  near((100 - top()) / d.mediaView.scale, pageY);
+});
+
+test("repeated wheel input waits for the same page, respects the limit and cancels on reversal", () => {
+  const media = pagedPreview(), d = { media, page: 1, mediaView: { ...actual } };
+  media.cache.delete(2);
+  const wheel = dy => mediaZoom.scrollPages(d, split, 0, dy);
+  wheel(-1000);
+  assert.deepEqual(d.pendingScroll, { page: 2, dy: -93 });
+  wheel(-10);
+  assert.deepEqual(d.pendingScroll, { page: 2, dy: -103 });
+  wheel(-550);
+  assert.equal(d.pendingScroll.dy, -600);
+  wheel(1);
+  assert.equal(d.pendingScroll, null);
+  near(d.flowY, -906);
+});
+
+test("the loader replays the accumulated wheel movement once", async () => {
+  const previews = { binary: () => true, pageImage: async (media, n) => {
+    media.cache.set(n, { asset: "loaded", width: 900, height: 1800 });
+  } };
+  const { open, draw, fire, settle } = editorView({ previews });
+  const d = open("pdf", pagedPreview());
+  d.mediaView = { ...actual };
+  d.media.cache.delete(2);
+  draw();
+  for (const y of [-1000, -10]) fire(frame, "on_scroll_wheel", { delta: { y: y * appZoom } });
+  await settle();
+  assert.equal(d.page, 2);
+  near(d.flowY, 804);
+  assert.equal(d.pendingScroll, null);
+});
+
+test("resizing while a page loads retains and replays the pending scroll distance", async () => {
+  const previews = { binary: () => true, pageImage: async (media, n) => {
+    media.cache.set(n, { asset: "loaded", width: 900, height: 1800 });
+  } };
+  const { open, draw, fire, settle } = editorView({ previews });
+  const d = open("pdf", pagedPreview());
+  d.mediaView = { ...actual };
+  d.media.cache.delete(2);
+  draw();
+  fire(frame, "on_scroll_wheel", { delta: { y: -1000 * appZoom } });
+  fire(frame, "on_size_change", windowSize(360, 601));
+  assert.deepEqual(d.pendingScroll, { page: 2, dy: -93 });
+  await settle();
+  assert.equal(d.page, 2);
+  near(d.flowY, 814);
+  assert.equal(d.pendingScroll, null);
+});
+
+test("an in-flight page redraws after a cached jump, but not after the file changes", async () => {
+  for (const sameRevision of [true, false]) {
+    let finish, started;
+    const ready = new Promise(resolve => { started = resolve; });
+    const job = new Promise(resolve => { finish = resolve; });
+    const previews = { binary: () => true, pageImage: async (media, n) => {
+      media.cache.set(n, job);
+      started();
+      await job;
+      media.cache.set(n, { asset: "loaded", width: 900, height: 1800 });
+    } };
+    const { editor, cx, settle, open } = editorView({ previews });
+    const d = open("pdf", pagedPreview());
+    d.media.cache.delete(2);
+    let redraws = 0;
+    cx.notify = () => { redraws++; };
+    editor.requestPages(d, [2], cx);
+    await ready;
+    const current = sameRevision ? d.media : pagedPreview();
+    d.page = 3;
+    d.media = { ...current, ...current.cache.get(3), page: 3, loading: false };
+    editor.requestPages(d, [2, 3], cx);
+    finish();
+    await settle();
+    assert.equal(redraws, sameRevision ? 1 : 0);
+    assert.equal(d.media.cache.get(2).asset, sameRevision ? "loaded" : "page2");
+    assert.equal(d.page, 3);
+  }
+});

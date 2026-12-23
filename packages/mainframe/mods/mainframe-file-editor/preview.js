@@ -1,14 +1,17 @@
 // Preview files are staged under data/, where GPUI's image loader can read them.
 // Each version gets a new path so GPUI cannot reuse a texture from an earlier render.
 import { appHome, exec, home, window as app } from "herdr";
+import { sh } from "./sh.js";
+import { documentPreview, renderPage, forgetTools } from "./documents.js";
 import { mkdir, unlink, writeFile } from "fs/promises";
 
 const MAX_BYTES = 50 * 1024 * 1024;
 const RASTER = /\.(png|jpe?g|gif|webp|bmp|ico|icns|tiff?|hei[cf]|avif)$/i;
 // Keep an automatically loaded Markdown asset below Core's 8 MiB stdout limit.
 const MAX_INLINE_BYTES = 8 * 1024 * 1024 - 1;
-const MAX_INLINE_PIXELS = 40_000_000;
-const INLINE_FORMAT = {
+const INLINE_IMAGE = { pixels: 40_000_000, memory: "256MiB", disk: "0" };
+const FULL_IMAGE = { pixels: 64_000_000, memory: "1GiB", disk: "2GiB" };
+const RASTER_FORMAT = {
   png: "png", jpg: "jpeg", jpeg: "jpeg", gif: "gif", webp: "webp", bmp: "bmp", ico: "ico",
   icns: "icns", tif: "tiff", tiff: "tiff", heic: "heic", heif: "heic", avif: "avif",
 };
@@ -51,6 +54,8 @@ file_stamp "$1"`;
 
 export function format(path) {
   if (RASTER.test(path)) return "image";
+  if (/\.(docx?|rtf|odt|pptx?|odp)$/i.test(path)) return "document";
+  if (/\.(xlsx?|ods)$/i.test(path)) return "sheet";
   if (/\.pdf$/i.test(path)) return "pdf";
   if (/\.svg$/i.test(path)) return "svg";
   if (/\.html?$/i.test(path)) return "html";
@@ -59,7 +64,7 @@ export function format(path) {
   return null;
 }
 
-export const binary = kind => kind === "image" || kind === "pdf";
+export const binary = kind => ["image", "pdf", "document", "sheet"].includes(kind);
 
 async function checked(command, args, options, run = exec) {
   const result = await run(command, args, options);
@@ -70,7 +75,7 @@ async function checked(command, args, options, run = exec) {
 export async function stamp(path, on, run = exec) {
   const r = !on && app()?.platform === "windows"
     ? await run("powershell.exe", ["-NoProfile", "-Command",
-      `$f = Get-Item -LiteralPath '${path.replace(/['‘’‚‛]/g, "$&$&")}' -ErrorAction Stop; if (!$f.PSIsContainer) { Write-Output "$($f.Length) $($f.LastWriteTimeUtc.Ticks)" }`], { timeout: 5000 })
+      `$f = Get-Item -LiteralPath ${literal(path)} -ErrorAction Stop; if (!$f.PSIsContainer) { Write-Output "$($f.Length) $($f.LastWriteTimeUtc.Ticks)" }`], { timeout: 5000 })
     : await run("sh", ["-c", STAT, "preview-stat", path], { on, timeout: 5000 });
   if (r.code === 2) return null;
   const key = r.stdout.trim(), size = Number(key.split(" ")[0]);
@@ -95,26 +100,57 @@ done`;
   return keys;
 }
 
+const windows = () => app()?.platform === "windows";
+const literal = path => "'" + path.replace(/['‘’‚‛]/g, "$&$&") + "'";
+function powershell(script, timeout = 5000) {
+  return checked("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "$ErrorActionPreference='Stop'; " + script], { timeout });
+}
+
+export async function openExternal(path, on) {
+  if (!["sheet", "document", "pdf"].includes(format(path))) throw new Error("Unsupported document");
+  if (on) {
+    // Keep an explicitly opened SSH copy until normal cache pruning.
+    const dir = await directory();
+    const copy = dir + "/copy." + path.split(".").pop().toLowerCase();
+    try {
+      await stage(path, on, await stamp(path, on), copy);
+      return await openExternal(copy, null);
+    } catch (e) { await discard(dir); throw e; }
+  }
+  if (windows()) return powershell("Invoke-Item -LiteralPath " + literal(path));
+  return checked(app()?.platform === "macos" ? "open" : "xdg-open", [path]);
+}
+
 function cacheRoot() { return `${appHome()}/data/mainframe-file-editor-preview`; }
 
 export async function directory(run = exec) {
   const root = cacheRoot();
   await mkdir(root, { recursive: true });
+  if (windows()) {
+    const dir = root + "/preview." + Date.now() + "-" + Math.random().toString(36).slice(2);
+    await mkdir(dir);
+    return dir;
+  }
   return checked("mktemp", ["-d", `${root}/preview.XXXXXXXX`], { timeout: 3000 }, run);
 }
 
 export async function discard(dir) {
+  if (dir && windows()) return powershell("Remove-Item -LiteralPath " + literal(dir) + " -Recurse -Force").catch(() => {});
   if (dir) await exec("rm", ["-rf", "--", dir], { timeout: 3000 }).catch(() => {});
 }
 
 export async function removePage(file) {
-  if (file) await exec("rm", ["-f", "--", file], { timeout: 3000 }).catch(() => {});
+  if (file) await unlink(file).catch(() => {});
 }
 
 let pruned = false;
 export function prune() {
   if (pruned) return;
   pruned = true;
+  if (windows()) {
+    powershell("Get-ChildItem -LiteralPath " + literal(cacheRoot()) + " -Directory -Filter 'preview.*' | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-2) } | Remove-Item -Recurse -Force").catch(() => {});
+    return;
+  }
   exec("find", [cacheRoot(), "-mindepth", "1", "-maxdepth", "1", "-type", "d",
     "-name", "preview.*", "-mtime", "+1", "-exec", "rm", "-rf", "--", "{}", "+"], { timeout: 3000 }).catch(() => {});
 }
@@ -134,7 +170,8 @@ while [ "$offset" -lt "$blocks" ]; do
   hc exec --on "$1" --timeout 25 -- dd "if=$2" bs=1048576 "skip=$offset" count=4 >> "$3"
   offset=$((offset + 4))
 done`;
-  await checked("sh", ["-c", script, "preview-copy", on ?? "", path, destination, String(info.size + 1)], { timeout: on ? 30000 : 10000 });
+  if (windows() && !on) await powershell("Copy-Item -LiteralPath " + literal(path) + " -Destination " + literal(destination), 10000);
+  else await checked("sh", ["-c", script, "preview-copy", on ?? "", path, destination, String(info.size + 1)], { timeout: on ? 30000 : 10000 }, (_, args, options) => sh(args, options));
   if ((await stamp(destination, null))?.size !== info.size || (await stamp(path, on))?.key !== info.key) {
     throw new Error("The file changed while copying. Try again.");
   }
@@ -144,8 +181,9 @@ function asset(path) { return path.slice(appHome().length + 1); }
 
 export async function readMedia(path, on, kind, info, previous, page) {
   if (!info) throw new Error("This file is no longer there");
-  if (previous?.key === info.key && previous.kind === kind) {
-    if (kind === "pdf" && previous.page !== page) return pdfPage(previous, page);
+  if (format(path) !== kind) throw new Error("The file type changed. Close and reopen it.");
+  if (previous?.key === info.key && previous.kind === kind && previous.path === path) {
+    if (previous.pages && previous.page !== page) return pdfPage(previous, page);
     return previous;
   }
   const dir = await directory();
@@ -153,16 +191,14 @@ export async function readMedia(path, on, kind, info, previous, page) {
     const extension = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
     const source = `${dir}/file.${extension}`;
     await stage(path, on, info, source);
-    if (kind === "pdf") {
-      const output = await checked("pdfinfo", [source]).catch(() => {
-        throw new Error("Could not read this PDF. Local PDF previews use Poppler (pdfinfo and pdftoppm).");
-      });
-      const pages = Number(/^Pages:\s+(\d+)/m.exec(output)?.[1]);
-      if (!pages) throw new Error("This PDF has no pages");
-      return await pdfPage({ dir, source, key: info.key, pages, kind }, page);
+    if (kind !== "image") {
+      const base = { dir, key: info.key, kind, path };
+      const result = await documentPreview(kind, dir, source, pdf =>
+        pdfPage({ ...base, ...pdf, cache: new Map() }, page), stamp);
+      return { ...base, ...result };
     }
-    const image = await raster(source, dir);
-    return { ...image, dir, key: info.key, kind };
+    const image = await raster(source, dir, extension, FULL_IMAGE);
+    return { ...image, dir, key: info.key, kind, path };
   } catch (error) {
     await discard(dir);
     throw error;
@@ -195,7 +231,7 @@ fi`;
       throw new Error("This image exceeds the 8 MiB inline preview limit");
     }
     if (!current()) return null;
-    const media = await raster(source, dir, INLINE_FORMAT[extension], run);
+    const media = await raster(source, dir, extension, INLINE_IMAGE, run);
     if (!current()) return null;
     await unlink(source);
     if (!current()) return null;
@@ -206,19 +242,43 @@ fi`;
   }
 }
 
+export function retryTools() { forgetTools(); }
+
 async function pdfPage(media, requested) {
   const page = Math.max(1, Math.min(media.pages, requested));
-  if (media.page === page) return media;
-  // Unique output even when returning to a page whose cached file was removed.
-  const prefix = `${media.dir}/page-${page}-${Date.now()}`;
-  await checked("pdftoppm", ["-f", String(page), "-l", String(page), "-scale-to", "1800",
-    "-singlefile", "-png", media.source, prefix]);
-  const file = `${prefix}.png`;
-  return { ...media, page, file, asset: asset(file), ...await pngSize(file) };
+  if (media.cache.get(page)?.failed) media.cache.delete(page);
+  const rendered = await pageImage(media, page);
+  return { ...media, ...rendered, page, loading: false, wanted: [] };
+}
+
+// A revision owns one cache. The scrolling frame and page buttons share renders.
+let serial = 0;
+export async function pageImage(media, page, thumb = false) {
+  const key = thumb ? -page : page;
+  const cache = media.cache;
+  if (cache.has(key)) return cache.get(key);
+  const prefix = media.dir + "/page-" + key + "-" + (++serial);
+  const file = prefix + ".png";
+  const job = (async () => {
+    try {
+      await renderPage(media, page, prefix, thumb ? 160 : 1800);
+      const result = { file, asset: asset(file), ...await pngSize(file) };
+      cache.set(key, result);
+      return result;
+    } catch (e) {
+      cache.delete(key);
+      await removePage(file);
+      throw e;
+    }
+  })();
+  cache.set(key, job);
+  return job;
 }
 
 async function pngSize(file, run = exec) {
-  const header = await checked("od", ["-An", "-tu1", "-N24", file], { timeout: 3000 }, run);
+  const header = windows()
+    ? await powershell("$s=[IO.File]::OpenRead(" + literal(file) + "); try { $b=New-Object byte[] 24; [void]$s.Read($b,0,24); $b -join ' ' } finally { $s.Dispose() }")
+    : await checked("od", ["-An", "-tu1", "-N24", file], { timeout: 3000 }, run);
   const bytes = header.split(/\s+/).map(Number);
   const size = at => bytes.slice(at, at + 4).reduce((value, byte) => 256 * value + byte, 0);
   const width = size(16), height = size(20);
@@ -229,12 +289,15 @@ async function pngSize(file, run = exec) {
   return { width, height };
 }
 
-async function raster(source, dir, inlineFormat = null, run = exec) {
+async function raster(source, dir, extension, budget, run = exec) {
   // Header-only probes can succeed for broken images. Decode to a bounded PNG before
   // giving anything to GPUI, whose image element has no load/error callback.
-  const file = `${dir}/image.png`, first = `${inlineFormat ? inlineFormat + ":" : ""}${source}[0]`;
+  const decoder = RASTER_FORMAT[extension];
+  if (typeof decoder !== "string") throw new Error("Unsupported image format");
+  const file = `${dir}/image.png`, first = `${decoder}:${source}[0]`;
   const sizeLimit = (width, height) => {
-    if (inlineFormat && width * height > MAX_INLINE_PIXELS) throw new RangeError("This image is too large to decode inline");
+    if (![width, height].every(n => Number.isSafeInteger(n) && n > 0)) throw new Error("Missing image dimensions");
+    if (width * height > budget.pixels) throw new RangeError(`This image exceeds the ${budget.pixels / 1e6} megapixel preview limit`);
   };
   if (app()?.platform === "macos") {
     try {
@@ -242,7 +305,7 @@ async function raster(source, dir, inlineFormat = null, run = exec) {
       const width = Number(/pixelWidth:\s*(\d+)/.exec(output)?.[1]);
       const height = Number(/pixelHeight:\s*(\d+)/.exec(output)?.[1]);
       const detected = /format:\s*(\w+)/.exec(output)?.[1];
-      if (width && height && (!inlineFormat || detected === inlineFormat)) {
+      if (width && height && RASTER_FORMAT[detected] === decoder) {
         sizeLimit(width, height);
         const resize = Math.max(width, height) > 2400 ? ["-Z", "2400"] : [];
         await checked("sips", ["-s", "format", "png", ...resize, source, "--out", file], { timeout: 8000 }, run);
@@ -254,18 +317,17 @@ async function raster(source, dir, inlineFormat = null, run = exec) {
       // Use ImageMagick for formats this macOS version cannot decode.
     }
   }
-  const limits = inlineFormat ? ["-limit", "memory", "256MiB", "-limit", "map", "256MiB", "-limit", "disk", "0"] : [];
+  const limits = ["-limit", "memory", budget.memory, "-limit", "map", budget.memory, "-limit", "disk", budget.disk];
   try {
     const output = await checked("magick", ["identify", ...limits, "-ping", "-format", "%w %h", first], { timeout: 4000 }, run);
     const [width, height] = output.split(/\s+/).map(Number);
-    if (!width || !height) throw new Error("Missing image dimensions");
     sizeLimit(width, height);
     await checked("magick", [...limits, first, "-resize", "2400x2400>", file], { timeout: 8000 }, run);
     const { width: displayWidth, height: displayHeight } = await pngSize(file, run);
     return { file, asset: asset(file), width, height, displayWidth, displayHeight };
   } catch (error) {
     if (error instanceof RangeError) throw error;
-    throw new Error("This image could not be decoded");
+    throw new Error("This image could not be decoded. Check its format and file extension.");
   }
 }
 
@@ -343,10 +405,10 @@ function delimiter(text) {
   return [...counts].sort((a, b) => b[1] - a[1])[0][0];
 }
 
-export function csv(text, page, columnPage = 0) {
+export function csv(text, page, columnPage = 0, fixedSeparator) {
   const rows = [];
   const start = page * CSV_ROWS, firstColumn = columnPage * CSV_COLS;
-  const bom = text.charCodeAt(0) === 0xFEFF ? 1 : 0, separator = delimiter(text.slice(bom));
+  const bom = text.charCodeAt(0) === 0xFEFF ? 1 : 0, separator = fixedSeparator ?? delimiter(text.slice(bom));
   let cells = [], rowCount = 0, columns = 0, col = 0, from = bom;
   let quoted = false, clipped = false, open = false;
   const visible = () => rowCount >= start && rowCount < start + CSV_ROWS;
@@ -408,4 +470,16 @@ export function csvEdit(text, row, cell, column, separator, value) {
   const insert = (cell ? "" : separator.repeat(column + 1 - row.columns))
     + (quoted ? '"' + value.replace(/"/g, '""') + '"' : value);
   return { range: { start: cell?.start ?? row.end, end: cell?.end ?? row.end }, insert };
+}
+
+// Reuse the CSV grid without ever creating an editable document. LibreOffice
+// exports comma-delimited CSV. The two Python readers return positional cells.
+export function sheetPage(sheet, page, columnPage) {
+  if (sheet.csv != null) return csv(sheet.csv, page, columnPage, ",");
+  const first = page * CSV_ROWS, col = columnPage * CSV_COLS;
+  const rows = sheet.rows.slice(first, first + CSV_ROWS).map(row => ({
+    cells: row.slice(col, col + CSV_COLS).map(display => ({ display })),
+  }));
+  const columns = sheet.rows.reduce((max, row) => Math.max(max, row.length), 0);
+  return { rows, rowCount: sheet.rows.length, columns };
 }

@@ -29,7 +29,8 @@ for `<upstream>` below.
 
 ## The editor family
 
-Vendored from Power Tools at the baseline commit, so the package installs on its own:
+Vendored from Power Tools so the package installs on its own. The editor and
+editor-links are at upstream `8af8a82`, the other two at `4121537`:
 
 | mainframe mod | upstream source | relationship |
 |---|---|---|
@@ -43,8 +44,11 @@ The rename is mechanical: every `file-editor`, `editor-links`, `go-to-file` and
 mods that call them, the layout and the keys. The four constants in the editor
 point at `mainframe-git-diff` (`DIFF`, `DIFF_OPEN`), `mainframe-project-search`
 (`SEARCH`, `ASK`) and `mainframe-file-explorer` (`content.mod` and the reveal
-channel). Local test changes: the diff-pane test expects the family's name, the
-upstream README screenshot test is dropped, and the remote listing tests are
+channel). The `file-explorer.folder` channel, which answers Copy Relative Path,
+is `mainframe-file-explorer.folder` in the editor and in the Files panel.
+`sh.js` is the family's shared copy. Local test changes: the diff-pane test expects the family's name, the
+upstream README screenshot test is dropped, the copy-path tests load the
+family's Files panel, and the remote listing tests are
 skipped without ripgrep.
 
 ## Port-forward ritual (monthly or after upstream movement)
