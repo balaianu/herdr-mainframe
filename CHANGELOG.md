@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.7.0
 
 - Motion: focus slides between panes, digits roll, changed names settle out of noise, and pane plates warm with the burn rate
 - A waiting agent lights its row and sends a pulse along the tab bar to its tab; a commit stamps its hash into the Git panel
