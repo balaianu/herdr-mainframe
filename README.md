@@ -19,7 +19,9 @@ One person's daily driver, published as is: the tested combination below is what
 - **`BURN`:** a 30-minute graph of tokens a minute in the top strip, for this computer's Claude Code and Devin. A rate well past the session's best flashes `NEW PEAK`.
 - **`ALL QUIET`:** when the last working agent has been quiet for five seconds, a green line crosses the strip.
 - **`NIGHT SHIFT`:** what the `MF·2049` stamp reads from midnight to six.
-- **The barcode:** click it and the strip types out CPU, GPU, RAM, disk, temperature, power and uptime, with a word about the hour.
+- **The barcode:** click it and the strip types out CPU, GPU, RAM, disk, temperature, power and uptime, with a word that fits the moment. It also speaks up by itself now and then: when you come back, or when a long shift ends.
+- **Motion that means something:** focus slides from pane to pane, digits roll, and a waiting agent sends a pulse to its tab.
+- **A few unmarked things:** try the other barcodes, and hold the clock.
 - **`SIGNAL LOST`:** a dropped machine keeps its rows, dimmed, under a pulsing badge.
 
 ## What's in the window

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Motion: focus slides between panes, digits roll, changed names settle out of noise, and pane plates warm with the burn rate
+- A waiting agent lights its row and sends a pulse along the tab bar to its tab; a commit stamps its hash into the Git panel
+- The barcode readout ends with a word that fits the moment, and comes up by itself when you return, when a long shift ends, on a new peak and at mealtimes
+- Unmarked: the barcodes in the deck and Now Playing, and the clock when held
+- Now Playing and the skin store have square corners like everything else
+
 ## v0.6.0
 
 - Security: the editor's HTML browser preview serves only web files from the project, and image previews are limited to safe decoders

@@ -16,9 +16,13 @@ The window in Iosevka Term SS08 (terminals) and IBM Plex Mono (chrome), on `#0a0
 
 **Activity ticker.** In the top strip, `BURN`, a 30-bar graph (a minute each) and the last 5 minutes' tokens a minute, all kinds counted, cache reads included; this computer's Claude Code and Devin only. A click opens Agent Usage.
 
-**Small touches.** When the last working agent has stayed quiet for five seconds, a green line crosses the top strip and it reads `ALL QUIET`. A token rate well past the session's best flashes the graph white, `NEW PEAK`. From midnight to six the `MF·2049` stamp reads `NIGHT SHIFT`. A click on the barcode reads this computer once and types a line into the strip: CPU, GPU, RAM, disk, temperature, power and uptime, with a word about the hour (lunch, dinner, sleep). It works with Machine stats off, on Linux, macOS and Windows.
+**Small touches.** When the last working agent has stayed quiet for five seconds, a green line crosses the top strip and it reads `ALL QUIET`. A token rate well past the session's best flashes the graph white, `NEW PEAK`. From midnight to six the `MF·2049` stamp reads `NIGHT SHIFT`. A click on the barcode reads this computer once and types a line into the strip: CPU, GPU, RAM, disk, temperature, power and uptime, with a parting word that fits the readings, the agents or the hour. The line also comes up by itself after time away, at the end of a long shift, on a new peak and at lunch, dinner and sleep time, at most once in 20 minutes and never while an agent waits. It works with Machine stats off, on Linux, macOS and Windows.
 
 A new pane's header is scanned in once (switch: Pane power-on). Every change of agent state is a short morph: three columns move from the old shape to the new one.
+
+**Motion.** Each runs once, on a change. The accent line drains from the pane left and fills the one entered; a changed path, branch or space name settles out of noise; the clock, tallies, burn rate and issue count roll their digits; resting pane plates warm slightly with the burn rate. An agent that starts to wait lights its row, then a red pulse runs along the tab bar to its tab. A commit from the Git panel stamps its hash into the header.
+
+**Unmarked.** The barcode in the deck and in Now Playing types what is left of the track and when it ends. The clock, held, plays the session back as a tape of agents at work. One empty list in 50 has something to add.
 
 **The panel.** Files (icon-rich explorer), Search, or Changes (git graph) beside the terminals, one at a time.
 
@@ -84,7 +88,7 @@ Shared state channels are namespaced `mainframe-<mod>.*` with deliberate excepti
 
 ## Done when
 
-- `herdr-app check` passes for all 26 mods
+- `herdr-app check` passes for all 28 mods
 - `python3 docs/check-shared.py` reports all shared copies identical
 - The layout switches to mainframe with no `*.error` files in the home
 - The sidebar shows NODE rows with live stats for the local machine within 10 seconds
