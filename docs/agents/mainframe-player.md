@@ -30,3 +30,7 @@ A small retro music window — "the deck". Everything plays through mpv: YouTube
 ## Trying it
 
 `node --test` covers the close-semantics contract and deck identification. Mechanical verification done in the port: hc-spawned mpv with exact flags, mpvctl IPC, loadfile, decode, the .wsz pipeline end to end. Shell-impossible, verified by hand: search-box typing, slider drags, store clicks, minimise/reattach on both chromes, x ending playback. The settings "Media player" dependency rows in `mainframe-settings` probe the same binaries the player uses.
+
+## The barcode
+
+`liner.js` (canonical here, shared into `mainframe-now-playing`) types a line about what plays into the `OUT` row on a click on the barcode, with the number of queued tracks left, then clears after five seconds. The built-in look only: skins have no barcode. The deck and the skin store both open with `frame: "none"` and draw their own square borders.

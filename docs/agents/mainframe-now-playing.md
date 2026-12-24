@@ -26,3 +26,9 @@ Feature key `now_playing` in shared `powertools.features` (renamed from `spotify
 ## Trying it
 
 `node --test` covers deck identification (own mpv matches, user's mpv never matches, near-miss socket paths don't match) and player lifecycle. Verified live in the port: read path against real firefox, write path round-tripped real volume, marquee animating across frames, strip opens the deck for its own mpv and the generic overlay for the user's own mpv.
+
+## The barcode
+
+A click on the footer's barcode types a line about what plays, then clears after five seconds: time left, when it ends, a word that fits. `liner.js` is a check-shared copy, canonical in `mainframe-player`. A length of a day or more counts as a stream: some players report one that way.
+
+The overlay opens with `frame: "none"` and draws its own square border, because Herdr's own frame is rounded.

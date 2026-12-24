@@ -3,6 +3,7 @@
 import { div, svg, image } from "gpui-kit";
 import { h_flex, v_flex, Slider, SliderTrack, SliderIndicator, SliderThumb } from "gpui-base";
 import { settings, window } from "herdr";
+import { liner, play } from "./liner.js";
 
 const STATUS_SCROLL_PAUSE_MS = 2000;
 const HUD = "IBM Plex Mono";
@@ -163,7 +164,7 @@ export function panel(v, t) {
   const lampColor = s.playing ? t.ansi2 : s.error ? t.working : t.dim;
   const title = track?.title || "NO SIGNAL";
   const subtitle = track ? track.artist : (s.error || (s.players?.length ? "Nothing queued in " + playerName(s) : "Start media in any player"));
-  const root = v_flex().id("now-playing-panel").size_full().min_h(0).bg(t.popover).text_color(t.foreground)
+  const root = v_flex().id("now-playing-panel").size_full().min_h(0).bg(t.popover).border(1).border_color(t.border).text_color(t.foreground)
     .track_focus(v.focus).on_key_down((e, cx) => v.key(e, cx));
   const head = h_flex().h(30).flex_none().pr(4).gap(8).items_center().bg(t.raised).border_b(1).border_color(t.accent)
     .child(engrave(h_flex().h_full().flex_none().px(10).items_center().bg(t.accent).text_color(t.accent_foreground)
@@ -207,12 +208,16 @@ export function panel(v, t) {
       cx => v.cyclePlayer(cx), { text: "⇄ SRC", h: 24 }));
   }
   const foot = h_flex().h(26).flex_none().px(12).gap(8).items_center().justify_between().border_t(1).border_color(t.border)
-    .child(field("SPACE  ← →  ↑ ↓", t.dim))
-    .child(h_flex().flex_none().gap(8).items_center()
-      .child(field("VIA MPRIS", t.dim))
-      .child(svg("mods/mainframe-now-playing/barcode.svg").w(30).h(10).text_color(t.ansi2))
-      .child(div().w(3).h(10).bg(t.accent))
-      .child(field("MF·2049", t.ansi2)));
+    .children(v.liner ? [liner(v, t)] : [
+      field("SPACE  ← →  ↑ ↓", t.dim),
+      h_flex().flex_none().gap(8).items_center()
+        .child(field("VIA MPRIS", t.dim))
+        // Unmarked on purpose.
+        .child(h_flex().id("stamp").gap(8).items_center()
+          .on_click((_e, cx) => play(v, { loaded: Boolean(track), playing: s.playing, time: v.position(), length: track?.length, volume: s.volume }, cx))
+          .child(svg("mods/mainframe-now-playing/barcode.svg").w(30).h(10).text_color(t.ansi2))
+          .child(div().w(3).h(10).bg(t.accent))
+          .child(field("MF·2049", t.ansi2)))]);
   return root.child(head).child(hero).child(deck).child(div().flex_1()).child(foot);
 }
 

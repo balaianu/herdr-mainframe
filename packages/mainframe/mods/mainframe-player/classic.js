@@ -5,6 +5,7 @@ import { div } from "gpui-kit";
 import { theme } from "herdr";
 import { v_flex, h_flex } from "gpui-base";
 import { mmss, VIS_MODES } from "./panels.js";
+import { liner, play } from "./liner.js";
 import { HUD, DATA, header, section, key, cells, chevrons, lamp, field, readout, stamp, pad } from "./mf.js";
 
 const BARS = 30;
@@ -111,6 +112,9 @@ export function classicMain(p) {
 
   return v_flex().id("classic").w(380).text_color(t.foreground).child(head).child(screen).child(deck)
     .child(h_flex().h(20).px(8).items_center().justify_between().bg(t.chrome).border_b(1).border_color(t.border)
-      .child(readout(t, "OUT", p.engine === "spotify" ? "SPOTIFY" : "MPV // LOCAL", t.muted))
-      .child(stamp(t)));
+      .children(p.liner ? [liner(p, t)] : [
+        readout(t, "OUT", p.engine === "spotify" ? "SPOTIFY" : "MPV // LOCAL", t.muted),
+        // Unmarked on purpose.
+        div().id("stamp").on_mouse_down("left", stop).on_click((_e, cx) => play(p, { loaded: Boolean(s.title), playing: s.playing, time: s.time,
+          length: s.length, volume: s.volume, repeat: set.repeat, more: at < 0 ? 0 : queued - at - 1 }, cx)).child(stamp(t))]));
 }

@@ -150,7 +150,7 @@ export default class Player extends View {
   }
 
   openStore() {
-    openOverlay({ mod: "mainframe-player", props: { store: true }, kind: "window", key: "mainframe-player-store", width: 600, height: 640 });
+    openOverlay({ mod: "mainframe-player", props: { store: true }, kind: "window", key: "mainframe-player-store", frame: "none", width: 600, height: 640 });
   }
 
   // Converts the skin on first use (into a hidden folder, so it doesn't reload the mod), then loads it.
