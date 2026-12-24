@@ -25,6 +25,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { spaces, panes, focused, exec, theme, settings, props, openOverlay, notify, nextCommand, run, shared, setShared, home, checking, layout } from "herdr";
 import Menu from "./menu.js";
+import { quip } from "./quip.js";
 import Confirm from "./confirm.js";
 import * as search from "./search.js";
 import * as ops from "./ops.js";
@@ -804,7 +805,8 @@ export default class ProjectSearch extends View {
     else if (!query) text = `In ${c.on ? `${c.on}: ` : ""}${c.name}`;
     else if (!r) text = waiting ? "Searching…" : "Press ↩ to search";
     else {
-      text = !r.count ? "No results" : `${count(r.count, "result", "results")} in ${count(r.files.length, "file", "files")}`;
+      const none = quip(this, "none", r.count ? null : "No results");
+      text = !r.count ? none : `${count(r.count, "result", "results")} in ${count(r.files.length, "file", "files")}`;
       if (r.capped) text += " · there are more";
       if (waiting) text += " · searching…"; else if (!this.fresh()) text += " · ↩ to search again";
     }

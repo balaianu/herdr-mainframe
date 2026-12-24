@@ -3,6 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { events, functionsFrom, view } from "../../../../docs/tests/mod-view.mjs";
+import { endings } from "./endings.js";
+import { logged, stretches } from "./tape.js";
 
 test("a read refused while the window is hidden is asked for again on the next draw", async () => {
   let visible = false, reads = 0;
@@ -32,7 +34,7 @@ function clockwork() {
   const cx = { notify() {}, timer: { after: timer, every: timer } };
   return { cx, fire: (ms) => due.filter((j) => j.ms === ms && j.live).forEach((j) => { j.live = false; j.fn(cx); }) };
 }
-const strip = (extra = {}) => view(new URL("./main.js", import.meta.url), { shared: () => undefined, checking: () => false, MF_VERSION, ...extra });
+const strip = (extra = {}) => view(new URL("./main.js", import.meta.url), { shared: () => undefined, checking: () => false, MF_VERSION, logged: () => [], agents: () => [], endings, localStorage: { getItem: () => null, setItem() {} }, ...extra });
 const agent = (status) => [{ address: "t1", status }];
 
 test("all clear is announced only once working agents have stayed quiet", () => {
@@ -98,4 +100,61 @@ test("Windows outside WSL is read without sh", async () => {
   mod.startDump(cx);
   await settle();
   assert.match(mod.line, /^LOCAL \/\/ v\d+\.\d+\.\d+ · CPU 7% · RAM 40% · DISK 50% · UP 1h00m/);
+});
+
+test("what brought the readout up has the word; a click gets any that fits", () => {
+  const at = new Date(2026, 5, 10, 10), calm = { why: null, word: null, at, working: 0, done: 0 };
+  assert.deepEqual(endings(null, { ...calm, why: "back", done: 2 }), ["2 FINISHED WHILE YOU WERE OUT"]);
+  assert.ok(endings({ disk: 97 }, { ...calm, why: "back" }).includes("WELCOME BACK"));
+  assert.deepEqual(endings({ disk: 97 }, { ...calm, why: "hour", word: "CONSIDER LUNCH" }), ["CONSIDER LUNCH"]);
+  assert.ok(endings(null, calm).includes("NOMINAL"), "no readings, nothing special");
+  assert.deepEqual(endings({ disk: 97, cpu: 20, temp: 60, more: {} }, { ...calm, working: 3, word: "CONSIDER LUNCH" }),
+    ["CONSIDER LUNCH", "DISK WANTS A DIET", "DELETE SOMETHING", "3 MINDS AT WORK"]);
+});
+
+test("the readout comes up by itself after time away, seldom, and never over a question", () => {
+  const shown = [];
+  let now = new Date(2026, 5, 10, 10).getTime(), active = true, list = [];
+  class Clock extends Date { constructor(...a) { super(...(a.length ? a : [now])); } static now() { return now; } }
+  const mod = strip({ window: () => ({ active, visible: true }), agents: () => list, Date: Clock }), { cx } = clockwork();
+  mod.boot = null; mod.startDump = (_cx, why) => shown.push(why);
+  const away = (minutes) => { active = false; mod.presence(cx); now += minutes * 60_000; active = true; mod.presence(cx); };
+  mod.presence(cx); away(5);
+  assert.deepEqual(shown, [], "a short absence");
+  away(11);
+  assert.deepEqual(shown, ["back"]);
+  away(11);
+  assert.deepEqual(shown, ["back"], "too soon after the last");
+  now += 20 * 60_000; list = [{ status: "blocked" }]; away(11);
+  assert.deepEqual(shown, ["back"], "an agent is waiting");
+  list = []; now = new Date(2026, 5, 10, 12, 1).getTime(); mod.presence(cx);
+  assert.deepEqual(shown, ["back", "hour"]);
+});
+
+test("the end of a long shift is marked, a short one is not", () => {
+  let now = 1e12;
+  class Clock extends Date { static now() { return now; } }
+  for (const [minutes, expected] of [[2, []], [12, ["quiet"]]]) {
+    const shown = [], mod = strip({ Date: Clock }), { cx, fire } = clockwork();
+    mod.announce = (why) => shown.push(why);
+    mod.watch(agent("working"), cx); now += minutes * 60_000; mod.watch(agent("idle"), cx);
+    fire(5000); fire(3400);
+    assert.deepEqual(shown, expected);
+  }
+});
+
+test("the tape keeps one entry per change, and each stretch shows the most that went on in it", () => {
+  const list = (...statuses) => statuses.map((status) => ({ status }));
+  let log = logged([], list("working", "idle"), 0);
+  assert.equal(logged(log, list("idle", "working"), 10), log, "the same counts are no change");
+  log = logged(log, list("working", "working"), 40);
+  log = logged(log, list("blocked", "idle"), 60);
+  assert.deepEqual(stretches(log, 100, 5), [{ work: 1, wait: 0 }, { work: 1, wait: 0 }, { work: 2, wait: 0 }, { work: 0, wait: 1 }, { work: 0, wait: 1 }]);
+  const later = logged(log, list("idle"), 13 * 3600_000);
+  assert.deepEqual(later.map((e) => e.at), [60, 13 * 3600_000], "the state that still held twelve hours ago stays");
+});
+
+test("heat is nothing at rest and full only at the best rate", () => {
+  const { heatOf } = functionsFrom(new URL("./main.js", import.meta.url), { View: class {} }, ["heatOf"]);
+  assert.deepEqual([heatOf(0, 4e6), heatOf(1, 4e6), heatOf(2e6, 4e6), heatOf(4e6, 4e6), heatOf(9e6, 4e6), heatOf(1e5, 0)], [0, 1, 2, 4, 4, 1]);
 });

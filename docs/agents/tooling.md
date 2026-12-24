@@ -4,7 +4,7 @@ The `docs/` folder shape is inherited from upstream powertools, which keeps its 
 
 ## check-shared.py
 
-The shared-copy invariant guard. Files that exist in multiple mods as byte-identical copies (`alias.js` in 13 mods, `stats-row.js` in two, `chamfer.svg`/`barcode.svg` across pane/status/player, `version.js` in settings/strip) are whitelisted here; the check fails if any copy drifts. Run after every edit that touches a whitelisted file — validate.sh and CI both enforce it. When a shared file legitimately changes, edit the canonical copy and re-copy; never fork a copy silently.
+The shared-copy invariant guard. Files that exist in multiple mods as byte-identical copies (`alias.js` in 13 mods, `stats-row.js` in two, `chamfer.svg`/`barcode.svg` across pane/status/player, `motion.js`, `quip.js` and `liner.js` where the family's small motions and words are used, `version.js` in settings/strip) are whitelisted here; the check fails if any copy drifts. Run after every edit that touches a whitelisted file — validate.sh and CI both enforce it. When a shared file legitimately changes, edit the canonical copy and re-copy; never fork a copy silently.
 
 ## mainframe.py (repository root)
 

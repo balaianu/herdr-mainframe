@@ -4,4 +4,5 @@ Vendored from upstream Power Tools `packages/issues` at `8af8a82`. Before changi
 
 - Mod, command and key-context names carry `mainframe-`. The block id (`issues`) and the `issues` feature key are upstream's.
 - Family look: the `ISSUES // NN` header with the repository after it, 2 px corners, issue numbers in IBM Plex Mono.
+- `motion.js` (rolls the issue count) and `quip.js` (canonical here: one empty list in 50 adds a few words after its message, never in place of it) are check-shared copies.
 - Tests: `node --test packages/mainframe/mods/mainframe-issues/*.test.mjs`, stand-ins in `docs/tests/issues-host.mjs`.

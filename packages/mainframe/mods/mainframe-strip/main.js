@@ -3,12 +3,15 @@
 
 import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { agents, appHome, checking, exec, focused, machines, panes, run, settings, shared, spaces, theme, window } from "herdr";
+import { agents, appHome, checking, exec, focused, machines, panes, run, setShared, settings, shared, spaces, theme, window } from "herdr";
 // names: made-up names while shared `names.hidden` is on.
 import * as alias from "./alias.js";
 import { SH, parseSh } from "./parse.js";
 import { detect, read } from "./collect.js";
 import { MF_VERSION } from "./version.js";
+import { decode, roll } from "./motion.js";
+import { endings } from "./endings.js";
+import { logged, stretches } from "./tape.js";
 
 const HUD = "IBM Plex Mono";
 const DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
@@ -17,6 +20,17 @@ const TRACE_MS = 3200;
 const QUIET_MS = 5000;
 const DUMP_KEY = "mainframe-egg.dump";
 const DUMP_MS = 7000;
+// At most this often by itself; after this long away; after agents worked this long.
+const ANNOUNCE_GAP_MS = 20 * 60_000;
+const AWAY_MS = 10 * 60_000;
+const SHIFT_MS = 10 * 60_000;
+const TAPE_KEY = "mainframe-egg.tape";
+const TAPE_MS = 9000;
+const TAPE_CELLS = 72;
+// How hard the agents burn against the session's best, in steps: the pane plates warm with it.
+const HEAT_KEY = "mainframe-ticker.heat";
+const HEAT_STEPS = 4;
+export const heatOf = (rate, peak) => (rate > 0 ? Math.min(HEAT_STEPS, Math.ceil(rate / Math.max(peak, PEAK_FLOOR) * HEAT_STEPS)) : 0);
 // A record is a rate this far past the session's best, and worth the word.
 const PEAK_MARGIN = 1.1;
 const PEAK_FLOOR = 1e6;
@@ -58,8 +72,7 @@ export function salute(hour) {
 }
 
 // A figure the computer can't report is left out.
-export function localLine(s, hour) {
-  const word = salute(hour);
+export function localLine(s, word) {
   const tail = word ? ` // ${word}` : "";
   if (!s) return `LOCAL // v${MF_VERSION} · NO READING` + tail;
   const gb = (n) => (n / 2 ** 30).toFixed(1);
@@ -93,7 +106,10 @@ export default class Strip extends View {
     this.peak = null;
     // A click from before this strip loaded is not asked again.
     this.dumpSeen = shared(DUMP_KEY);
-    if (!checking()) cx.timer.every(BURN_MS, (cx) => this.readBurn(cx));
+    this.tapeSeen = shared(TAPE_KEY);
+    this.log = [];
+    try { this.log = JSON.parse(localStorage.getItem("tape") ?? "[]"); } catch {} // An unreadable tape starts over.
+    if (!checking()) cx.timer.every(BURN_MS, (cx) => { this.presence(cx); this.readBurn(cx); });
   }
 
   // Nothing is read while the graph is off or the window is hidden.
@@ -106,6 +122,7 @@ export default class Strip extends View {
         const doc = r.code === 0 ? JSON.parse(r.stdout) : null;
         this.burn = Array.isArray(doc?.buckets) ? doc.buckets : null;
         this.overdrive(cx);
+        this.warm();
       } catch { this.burn = null; }
       this.reading = false;
       cx.notify();
@@ -117,7 +134,10 @@ export default class Strip extends View {
     const on = burnOn();
     // Read at once when first drawn or switched on, then by the timer.
     // A read refused before the window shows is asked for again on the next draw.
-    if (!on) this.wasBurning = false;
+    if (!on) {
+      if (this.wasBurning) cx.timer.after(0, () => setShared(HEAT_KEY, 0));
+      this.wasBurning = false;
+    }
     else if (!this.wasBurning && !checking()) this.wasBurning = this.readBurn(cx);
     if (!on || !this.burn) return null;
     const most = Math.max(...this.burn);
@@ -127,7 +147,7 @@ export default class Strip extends View {
       .child(label(t, "BURN"))
       .child(h_flex().h(12).items_end().gap(1).children(this.burn.map((n) => div().w(2)
         .h(n > 0 ? Math.max(2, Math.round(n / most * 12)) : 1).bg(n > 0 ? (this.record ? "#ffffff" : t.accent) : t.border))))
-      .child(div().flex_none().text_color(t.foreground).child(`${tokens(burnRate(this.burn))}/min`))
+      .child(h_flex().flex_none().text_color(t.foreground).child(roll("mf-rate", tokens(burnRate(this.burn)), 11)).child("/min"))
       .when(Boolean(this.record) && (this.width ?? Infinity) >= 900, (el) => el.child(div().flex_none().text_color(t.accent).font_semibold()
         .loop("opacity", { from: 0.4, to: 1, period: 500 }).child("NEW PEAK")))
       .child(sep(t));
@@ -137,6 +157,7 @@ export default class Strip extends View {
   watch(list, cx) {
     const now = new Map(list.map((a) => [a.address, a.status]));
     const busy = (status) => status === "working" || status === "blocked";
+    if (!this.shiftAt && [...now.values()].some(busy)) this.shiftAt = Date.now();
     if (this.quiet && [...now.values()].some(busy)) { this.quiet.cancel(); this.quiet = null; }
     if (this.prev && !checking()) {
       if (!this.quiet && [...this.prev.values()].includes("working") && ![...now.values()].some(busy)) {
@@ -153,11 +174,16 @@ export default class Strip extends View {
       }
     }
     this.prev = now;
+    if (checking()) return;
+    const log = logged(this.log ?? [], list, Date.now());
+    if (log !== this.log) { this.log = log; localStorage.setItem("tape", JSON.stringify(log)); }
   }
 
   // One green pass along the hairline, and a word in the ticker.
   allClear(cx) {
-    const at = Date.now();
+    const at = Date.now(), long = this.shiftAt && at - this.shiftAt >= SHIFT_MS;
+    this.shiftAt = null;
+    if (long) cx.timer.after(TRACE_MS + 200, (cx) => this.announce("quiet", cx));
     this.trace = { word: "ALL QUIET", status: "done", at };
     cx.timer.after(TRACE_MS, (cx) => { if (this.trace?.at === at) { this.trace = null; cx.notify(); } });
     this.sweep = 0;
@@ -167,6 +193,12 @@ export default class Strip extends View {
       cx.notify();
     });
     cx.notify();
+  }
+
+  warm() {
+    const heat = this.burn ? heatOf(burnRate(this.burn), this.peak ?? 0) : 0;
+    // Every mod redraws on a shared change: only a new step is worth one.
+    if ((shared(HEAT_KEY) ?? 0) !== heat) setShared(HEAT_KEY, heat);
   }
 
   // The first reading sets the bar from its own half hour; only a later, higher rate beats it.
@@ -179,13 +211,36 @@ export default class Strip extends View {
     }
     if (rate >= PEAK_FLOOR && rate > this.peak * PEAK_MARGIN) {
       this.record = true;
+      cx.timer.after(4200, (cx) => this.announce("peak", cx));
       cx.timer.after(4000, (cx) => { this.record = false; cx.notify(); });
     }
     this.peak = Math.max(this.peak, rate);
   }
 
+  // The readout comes up by itself on a moment worth marking, seldom, and never over a question.
+  announce(why, cx) {
+    const now = Date.now(), w = window();
+    if (checking() || !w?.active || w.visible === false || this.boot !== null || this.dump != null || this.playing) return false;
+    if (now - (this.announcedAt ?? 0) < ANNOUNCE_GAP_MS || agents().some((a) => a.status === "blocked")) return false;
+    this.announcedAt = now;
+    this.startDump(cx, why);
+    return true;
+  }
+
+  // Back after a while away, or a new part of the day.
+  presence(cx) {
+    if (checking()) return;
+    const now = Date.now(), here = window()?.active !== false;
+    const away = here && this.awayAt ? now - this.awayAt : 0;
+    this.awayAt = here ? null : this.awayAt ?? now;
+    const word = salute(new Date(now).getHours()), before = this.hourWord;
+    this.hourWord = word;
+    if (away >= AWAY_MS) this.announce("back", cx);
+    else if (word && before !== undefined && word !== before) this.announce("hour", cx);
+  }
+
   // Reads this computer once, then types what it said.
-  startDump(cx) {
+  startDump(cx, why = null) {
     this.dumpTask?.cancel();
     this.dumpEnd?.cancel();
     const asked = (this.asked = (this.asked ?? 0) + 1);
@@ -202,7 +257,11 @@ export default class Strip extends View {
         }
       } catch {} // The line says there is no reading.
       if (asked !== this.asked) return;
-      this.line = localLine(stats, new Date().getHours());
+      const now = new Date(), list = agents(), count = (status) => list.filter((a) => a.status === status).length;
+      const words = endings(stats, { why, word: salute(now.getHours()), at: now, working: count("working"), done: count("done") });
+      const fresh = words.length > 1 ? words.filter((word) => word !== this.lastWord) : words;
+      this.lastWord = fresh[Math.floor(Math.random() * fresh.length)] ?? null;
+      this.line = localLine(stats, this.lastWord);
       this.dump = 0;
       this.dumpTask = cx.timer.every(28, (cx) => {
         this.dump += 3;
@@ -239,6 +298,25 @@ export default class Strip extends View {
       .child(div().flex_none().w(7).h(11).ml(2).bg(t.accent));
   }
 
+  tape(t) {
+    const cells = stretches(this.log, Date.now(), TAPE_CELLS), most = Math.max(1, ...cells.map((c) => c.work));
+    const time = (at) => new Date(at).toTimeString().slice(0, 5);
+    const waits = this.log.filter((e, i) => e.wait > (this.log[i - 1]?.wait ?? 0)).length;
+    return h_flex().id("mf-tape").flex_1().min_w(0).gap(8).items_center().overflow_hidden()
+      .child(label(t, "TAPE"))
+      .child(div().flex_none().text_color(t.dim).child(time(this.log[0]?.at ?? Date.now())))
+      .child(h_flex().flex_none().relative().h(14).items_end().gap(1).children(cells.map((c) => div().w(4)
+        .h(c.work ? 3 + Math.round(c.work / most * 11) : c.wait ? 14 : 1).bg(c.wait ? t.blocked : c.work ? t.accent : t.border)))
+        // The playhead crosses once while the tape shows, and then waits at its end.
+        .child(div().id("mf-playhead").absolute().top_0().bottom_0().w(2).bg("#ffffff")
+          .left(this.playhead ? TAPE_CELLS * 5 : 0).transition("left", { duration: 2400, easing: "ease-in-out" })))
+      .child(div().flex_none().text_color(t.foreground).child("NOW"))
+      .child(sep(t))
+      .child(div().flex_none().text_color(t.muted).child(`PEAK ${Math.max(0, ...cells.map((c) => c.work))} AT WORK`))
+      .child(sep(t))
+      .child(div().flex_none().text_color(waits ? t.blocked : t.muted).child(`${waits} ${waits === 1 ? "WAIT" : "WAITS"}`));
+  }
+
   ticker(t, cx) {
     const all = spaces();
     const list = agents();
@@ -261,12 +339,24 @@ export default class Strip extends View {
     const ask = shared(DUMP_KEY);
     if (ask !== this.dumpSeen) { this.dumpSeen = ask; if (!checking()) this.startDump(cx); }
     if (this.dump != null) return root.child(this.typed(t, this.line, this.dump));
+    this.presence(cx);
+    const held = shared(TAPE_KEY);
+    if (held !== this.tapeSeen) {
+      this.tapeSeen = held;
+      if (!checking()) {
+        this.playing = held;
+        this.playhead = false;
+        cx.timer.after(60, (cx) => { this.playhead = true; cx.notify(); });
+        cx.timer.after(TAPE_MS, (cx) => { if (this.playing === held) { this.playing = null; cx.notify(); } });
+      }
+    }
+    if (this.playing) return root.child(this.tape(t));
     const tr = this.trace;
     const spaceName = hidden() ? alias.project(space?.name) : space?.name;
     const branch = hidden() ? alias.branch(space?.branch) : space?.branch;
     return root
       .child(label(t, "SECTOR"))
-      .child(div().flex_none().text_color(t.ansi2).font_semibold().child((spaceName || "—").toUpperCase()))
+      .child(div().flex_none().text_color(t.ansi2).font_semibold().child(decode(this, "sector", (spaceName || "—").toUpperCase(), cx)))
       .child(sep(t))
       .child(label(t, "TAB"))
       .child(div().flex_none().text_color(t.foreground).child(tabs.length ? `${String(tabAt + 1).padStart(2, "0")}/${String(tabs.length).padStart(2, "0")}` : "—"))
@@ -281,7 +371,7 @@ export default class Strip extends View {
       .when(Boolean(burn) && !(tr && (this.width ?? Infinity) < 900), (el) => el.child(burn))
       // The status bar already counts agents; the ticker reports the space's branch and the tab's panes.
       .when(Boolean(branch), (el) => el.child(label(t, "BR"))
-        .child(div().flex_none().max_w(220).truncate().text_color(t.ansi11).child(`⎇ ${branch}`))
+        .child(div().flex_none().max_w(220).truncate().text_color(t.ansi11).child(decode(this, "branch", `⎇ ${branch}`, cx)))
         .child(sep(t)))
       .child(label(t, "PANES"))
       .child(div().flex_none().text_color(zoomed ? t.accent : t.foreground).font_semibold()

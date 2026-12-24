@@ -727,7 +727,7 @@ export default class GitPanel extends View {
     else {
       if (done.note) this.say(done.note);
       // A commit offers its push in the Commit button's place, until something else is chosen.
-      if (r.op === "commit") { this.offer = { branch: r.expect?.branch ?? null }; this.sel = { kind: "work" }; }
+      if (r.op === "commit") { this.offer = { branch: r.expect?.branch ?? null }; this.sel = { kind: "work" }; this.stamping = { from: this.status?.oid ?? null, key }; }
       if (r.op === "push") this.offer = null;
       // A new branch or tag is somewhere in the graph: show where.
       if ((r.op === "branch" || r.op === "tag") && this.index.has(r.at)) this.pick({ kind: "commit", sha: r.at }, true);
@@ -735,6 +735,31 @@ export default class GitPanel extends View {
     this.stale = true;
     this.refresh(cx);
     if (!done.error && (r.op === "push" || r.op === "tag-push")) this.hubAt = 0;
+  }
+
+  // The new commit's hash, struck into the header once Git names it, then gone.
+  strike(cx) {
+    const due = this.stamping, oid = this.status?.oid;
+    if (!due || !oid || oid === due.from) return;
+    this.stamping = null;
+    if (due.key !== this.draftKey) return;
+    const stamp = this.struck = { sha: short(oid), step: 0 };
+    const then = (ms, step) => cx.timer.after(ms, (cx) => {
+      if (this.struck !== stamp) return;
+      if (step === null) this.struck = null; else stamp.step = step;
+      cx.notify();
+    });
+    then(40, 1); then(5000, 2); then(5700, null);
+  }
+
+  stampPlate(t) {
+    const { sha, step } = this.struck;
+    return div().id("git-stamp").relative().flex_none().w(76).h(18).overflow_hidden()
+      .child(h_flex().id("git-stamp-plate").absolute().left_0().w_full().h(18).items_center().justify_center().border_1().border_color(t.accent)
+        .font_family("IBM Plex Mono").font_semibold().text_size(11).text_color(t.accent)
+        .top(step === 0 ? -20 : 0).spring("top", { response: 260, damping: 0.8 })
+        .opacity(step === 1 ? 1 : 0).transition("opacity", { duration: step === 2 ? 600 : 90 })
+        .child(sha));
   }
 
   say(text) { this.note = { text, at: Date.now() }; }
@@ -1276,6 +1301,7 @@ export default class GitPanel extends View {
             .on_click(() => this.menu({ kind: "repos", repos, base: survey.base, states }))
             .child(div().min_w(0).truncate().child(name)).child(svg(CHROME("chevron-down")).size(11).flex_none())
           : div().flex_shrink(1).min_w(0).truncate().text_size(11.5).text_color(t.dim).child(name))
+        .when(Boolean(this.struck), (e) => e.child(this.stampPlate(t)))
         .child(div().flex_1())
         .when(Boolean(this.root), (e) => e
           .child(this.button(t, "git-fetch", ICON("fetch"), "Fetch every remote", (cx) => this.ask({ op: "fetch" }, cx), { spin: this.busy === "fetch" }))
@@ -1726,6 +1752,7 @@ export default class GitPanel extends View {
       const r = ops.take((r) => r.root === this.root && (r.on ?? null) === (this.on ?? null));
       if (r) { await this.act(r, cx); cx.notify(); }
     });
+    if (!checking()) this.strike(cx);
     const t = theme();
     // The size comes in the window's pixels: at a zoom, more of them than the panel's own.
     const zoom = Number(settings()?.zoom) || 1, tall = (this.size?.height ?? 700) / zoom;

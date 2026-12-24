@@ -157,7 +157,7 @@ test("a small remote Git project keeps its scope, ignore rules and literal searc
 test("old replies do not replace the current query, and changing the line reuses results", async () => {
   const inflight = [], timers = [];
   const ops = { list: (_root, _on, terms) => new Promise(resolve => inflight.push({ terms, resolve })) };
-  const popup = view(new URL("./main.js", import.meta.url), { match, ops });
+  const popup = view(new URL("./main.js", import.meta.url), { match, ops, quip: (_view, _key, text) => text });
   const { cx, settle } = events();
   cx.timer = { after: (_delay, fn) => timers.push(fn) };
   let text = "old";
@@ -190,7 +190,7 @@ function remotePopup(more = {}) {
     list: (...args) => new Promise(resolve => calls.push({ args, resolve })),
     key: () => "project", recent: () => [], under: (root, path) => `${root}/${path}`,
   };
-  const popup = view(new URL("./main.js", import.meta.url), { match, ops });
+  const popup = view(new URL("./main.js", import.meta.url), { match, ops, quip: (_view, _key, text) => text });
   const { cx, settle } = events();
   cx.timer = { after: (_delay, fn) => timers.push(fn) };
   let text = "";

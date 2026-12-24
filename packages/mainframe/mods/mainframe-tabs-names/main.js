@@ -4,7 +4,7 @@
 import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { Button, h_flex, v_flex, ScrollHandle } from "gpui-base";
 // names: appHome, readTextFile, focused, nextCommand and notify serve the Editor button and the key commands.
-import { appHome, readTextFile, focused, nextCommand, notify, spaces, panes, checking, run, openOverlay, closeOverlay, props, theme, window, shared, setShared, layout, settings } from "herdr";
+import { agents, appHome, readTextFile, focused, nextCommand, notify, spaces, panes, checking, run, openOverlay, closeOverlay, props, theme, window, shared, setShared, layout, settings } from "herdr";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, railWidth, sidebarMode, sidebarWidthKey, resizeSidebar, rememberWidth, toggleSidebar, hideSidebar, showSidebar } from "./sidebar.js";
 // names: made-up tab names while shared `names.hidden` is on.
 import * as alias from "./alias.js";
@@ -100,6 +100,48 @@ export default class Tabs extends View {
         else if (this.hasEditor && (command === "toggle-editor" || command === "open-editor")) this.editorAction(focused()?.tab, command);
       }
     });
+  }
+
+  // An agent that starts to wait sends one pulse from the sidebar's side along the row, to its tab.
+  signal(shown, cx) {
+    const now = new Map(agents().map(a => [a.address, a.status]));
+    const was = this.statuses;
+    this.statuses = now;
+    if (!was || checking() || window()?.visible === false) return;
+    const seen = focused()?.pane;
+    const caller = agents().find(a => a.status === "blocked" && was.has(a.address) && was.get(a.address) !== "blocked" && a.pane !== seen && shown.some(c => c.id === a.tab));
+    if (!caller) return;
+    this.pulse?.task.cancel();
+    // It waits for the row in the sidebar to light first.
+    const pulse = this.pulse = { tab: caller.tab, p: -0.6 };
+    pulse.task = cx.timer.every(16, cx => {
+      pulse.p += 0.035;
+      if (pulse.p >= 1.5) { pulse.task.cancel(); if (this.pulse === pulse) this.pulse = null; }
+      cx.notify();
+    });
+  }
+
+  // Where a tab's middle is in the row; null while it is not measured or scrolled out.
+  middle(id, left) {
+    let x = 0;
+    for (const c of this.shown) {
+      const w = this.widths.get(c.id);
+      if (w === undefined) return null;
+      if (c.id === id) {
+        const at = x + w / 2 - this.scroll.offset().x, view = this.scroll.viewport_size().width;
+        return at < 0 || at > view ? null : left + at;
+      }
+      x += w;
+    }
+    return null;
+  }
+
+  spark(t, left) {
+    const { tab, p } = this.pulse, to = this.middle(tab, left);
+    if (to === null || p <= 0 || p >= 1) return null;
+    const x = to * (1 - (1 - p) ** 2), tail = Math.min(72, x);
+    return div().absolute().left(x - tail).bottom_0().w(tail).h(2)
+      .child(div().absolute().inset_0().bg(t.blocked + "55")).child(div().absolute().right_0().top_0().w(Math.min(16, tail)).h(2).bg(t.blocked));
   }
 
   // The scroll position only settles after layout: look once things have moved.
@@ -455,6 +497,8 @@ export default class Tabs extends View {
         // A background tab whose agent needs input pulses its top bar, readable from across the room.
         .when(!c.active && c.status === "blocked", el => el.relative().child(div().absolute().top_0().left_0().right_0().h(2).bg(t.blocked)
           .loop("opacity", { from: 0.25, to: 1, period: 1100 })))
+        // The pulse arrives: the tab lights once.
+        .when(this.pulse?.tab === c.id && this.pulse.p >= 1, el => el.bg(t.blocked + Math.round(80 * (1 - (this.pulse.p - 1) / 0.5)).toString(16).padStart(2, "0")))
         .when(!squeeze && Boolean(c.zoomed), el => el.child(svg("mods/pane/unzoom.svg").size(12).flex_none().text_color(t.accent)))
         .when(!squeeze && c.status === "working", el => el.child(div().flex_none().w(24).whitespace_nowrap().font_family("IBM Plex Mono").font_semibold().text_size(11).text_color(t.working).frames(["›  ", "›› ", "›››", " ››", "  ›", "   "], 160)))
         .when(!squeeze && (c.status === "blocked" || c.status === "done"), el => el.child(div().size(6).bg(t[c.status])))
@@ -479,6 +523,7 @@ export default class Tabs extends View {
         ;
     };
     this.shown = shown;
+    this.signal(shown, cx);
     const ids = new Set(shown.map(tab => tab.id));
     for (const id of this.widths.keys()) if (!ids.has(id)) this.widths.delete(id);
     if (!shown.length) {
@@ -541,6 +586,7 @@ export default class Tabs extends View {
       .when(moving, el => el.cursor_grabbing())
       // names: holds the keyboard while a tab is dragged, for Escape. Not under the pointer, so a
       // click never focuses it.
+      .when(Boolean(this.pulse), el => { const spark = this.spark(t, left + restore + (hiddenLeft.length ? 40 : 0)); return spark ? el.child(spark) : el; })
       .child(div().id("tab-drag-keys").absolute().size(0).track_focus(this.keys).on_key_down((e, cx) => {
         if (e.key !== "escape" || !this.drag?.moving) return;
         cx.stop_propagation();

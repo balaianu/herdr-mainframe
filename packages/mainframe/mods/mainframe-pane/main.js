@@ -9,10 +9,25 @@ import { agents, terminals, layoutOptions, panes, props, run, theme, home, layou
 // names: a made-up folder, branch and name while shared `names.hidden` is on.
 import * as alias from "./alias.js";
 import { agentGlyph, changed, glyphsOn } from "./agent-glyph.js";
+import { decode } from "./motion.js";
 
 export const POWER_ON = "mainframe-pane.power_on";
 // Every header draws from this module: the panes there at its first draw are old ones.
 let known = null;
+// Per tab, the pane with the focus and the one that had it before: the two ends of a handoff.
+const trail = new Map();
+
+// Whether the focus goes forward (right or down) from `was` to `now`: Herdr lists a tab's panes in
+// reading order and says nothing of where they are. Null when there is no such move.
+export function heading(siblings, was, now) {
+  const from = siblings.findIndex((p) => p.pane === was), to = siblings.findIndex((p) => p.pane === now);
+  return from < 0 || to < 0 || from === to ? null : to > from;
+}
+
+function mix(a, b, k) {
+  const part = (hex, i) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
+  return "#" + [0, 1, 2].map((i) => Math.round(part(a, i) + (part(b, i) - part(a, i)) * k).toString(16).padStart(2, "0")).join("");
+}
 
 const hidden = () => shared("names.hidden") === true;
 // A remote terminal's address starts with its machine's name.
@@ -197,7 +212,9 @@ export default class Pane extends View {
   plate(t, pane, address, on) {
     const ok = this.copied;
     const ink = ok ? t.accent_foreground : on ? t.accent_foreground : t.muted;
-    const bg = ok ? t.done : on ? t.accent : t.raised;
+    // A plate at rest warms with the burn rate, never enough to pass for the focused one.
+    const heat = shared("mainframe-ticker.burn") === false ? 0 : Math.min(4, Number(shared("mainframe-ticker.heat")) || 0);
+    const bg = ok ? t.done : on ? t.accent : heat && /^#[0-9a-f]{6}/i.test(t.raised) && /^#[0-9a-f]{6}/i.test(t.accent) ? mix(t.raised, t.accent, heat * 0.045) : t.raised;
     // The address always sets the width; hover and copied labels draw over it, so the plate never resizes.
     const over = ok ? "COPIED ✓" : this.plateHover && address ? "⧉ COPY" : null;
     return h_flex().id(`mf-plate-${pane}`).relative().flex_none().min_w(96).h_full().px(10).gap(6).items_center().justify_center()
@@ -226,6 +243,16 @@ export default class Pane extends View {
     if (this.sweep != null) return div().absolute().inset_0()
       .child(edge().left_0().right_0().h(1).bg(t.border))
       .child(edge().left_0().h(2).w(Math.round((this.width ?? 600) * this.sweep)).bg(t.done));
+    if (this.slide) {
+      // The line drains out of the pane left behind, toward the one it goes to, and fills that one.
+      const { p, out, forward } = this.slide, W = this.width ?? 600;
+      const k = 1 - (1 - Math.max(0, Math.min(1, p))) ** 3, len = Math.round(W * (out ? 1 - k : k));
+      const at = out === forward ? W - len : 0, head = Math.min(36, len);
+      return div().absolute().inset_0()
+        .child(edge().left_0().right_0().h(1).bg(t.border))
+        .child(edge().left(at).w(len).h(2).bg(t.accent))
+        .when(!out && p < 1 && len > 0, (el) => el.child(edge().left(forward ? len - head : at).w(head).h(2).bg("#ffffff")));
+    }
     if (on && this.lock) {
       const len = this.lock === 1 ? 14 : 48;
       return div().absolute().inset_0()
@@ -314,8 +341,22 @@ export default class Pane extends View {
         cx.notify();
       });
     }
-    // Lock-on: focus lands as corner ticks first, then the full line.
-    if (this.wasOn === false && p.focused && !checking()) {
+    const mates = all.filter(o => o.tab === p.tab), holder = mates.find(o => o.focused)?.pane;
+    const held = trail.get(p.tab);
+    if (holder && held?.now !== holder) trail.set(p.tab, { was: held?.now, now: holder });
+    const ends = trail.get(p.tab), forward = ends ? heading(mates, ends.was, ends.now) : null;
+    if (!checking() && this.wasOn !== undefined && this.wasOn !== p.focused && forward !== null && (ends.was === pane || ends.now === pane)) {
+      this.slideTask?.cancel();
+      // The new pane's line starts as the old one's is half gone.
+      const slide = this.slide = { p: p.focused ? -0.5 : 0, out: !p.focused, forward };
+      const task = this.slideTask = cx.timer.every(16, (cx) => {
+        slide.p += 0.09;
+        if (slide.p >= 1) { task.cancel(); if (this.slide === slide) this.slide = null; }
+        cx.notify();
+      });
+    }
+    // Lock-on: focus from another tab lands as corner ticks first, then the full line.
+    else if (this.wasOn === false && p.focused && !checking()) {
       this.lock = 1;
       cx.timer.after(70, (cx) => { this.lock = 2; cx.notify(); });
       cx.timer.after(150, (cx) => { this.lock = null; cx.notify(); });
@@ -351,8 +392,8 @@ export default class Pane extends View {
         .text_color(on ? t.foreground : t.muted).child(String(name).toUpperCase()), 0.25))
       .child(h_flex().flex_1().min_w(0).gap(10).items_center().text_size(12)
         .when(fit.loc && Boolean(where), el => el.child(this.field(t, "LOC", on))
-          .child(div().flex_shrink_1().truncate().font_family(HUD).text_color(on ? t.ansi14 : t.muted).child(where)))
-        .when(fit.git && Boolean(branch), el => el.child(this.gitChip(t, pane, branch, on)))
+          .child(div().flex_shrink_1().truncate().font_family(HUD).text_color(on ? t.ansi14 : t.muted).child(decode(this, "where", where, cx))))
+        .when(fit.git && Boolean(branch), el => el.child(this.gitChip(t, pane, decode(this, "branch", branch, cx), on)))
         .map(el => this.stage(el, 0.4)))
       .when(Boolean(this.scrollChip(t, p)), el => el.child(this.scrollChip(t, p)))
       .when(p.zoomed, el => el.child(h_flex().id(`ph-zoomed-${pane}`).flex_none().h(18).px(7).items_center()

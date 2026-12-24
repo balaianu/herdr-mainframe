@@ -51,9 +51,9 @@ const field = ({ value = "", placeholder = "", on = {} } = {}) => ({ value: () =
   focus() { a.focus = placeholder.startsWith("Search") ? "search" : placeholder; }, blur() { this.left = true; } });
 export const InputState = { new: field }, TextareaState = { new: field };
 `);
-for (const name of ["data.js", "main.js"]) {
+for (const name of ["data.js", "motion.js", "quip.js", "main.js"]) {
   writeFileSync(join(dir, name.replace(".js", ".mjs")), readFileSync(new URL(name, mod), "utf8")
-    .replace('from "herdr"', 'from "./herdr.mjs"').replace(/from "gpui-(kit|base)"/g, 'from "./kit.mjs"').replace("./data.js", "./data.mjs"));
+    .replace('from "herdr"', 'from "./herdr.mjs"').replace(/from "gpui-(kit|base)"/g, 'from "./kit.mjs"').replace(/"\.\/(data|motion|quip)\.js"/g, '"./$1.mjs"'));
 }
 export const data = await import(pathToFileURL(join(dir, "data.mjs")));
 const { default: Issues } = await import(pathToFileURL(join(dir, "main.mjs")));

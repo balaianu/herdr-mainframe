@@ -18,6 +18,8 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Popover, Scrollbar, ScrollHandle, TextView, InputState, Input, TextareaState, Textarea } from "gpui-base";
 import { spaces, panes, focused, exec, theme, props, window, layout, layoutOptions, shared, nextCommand, openOverlay, run, checking, keys } from "herdr";
+import { roll } from "./motion.js";
+import { quip } from "./quip.js";
 import { repoOf, fetchIssues, isDenied, search, grouped, VIEWS, forAgent, ago, setPriority, editIssue, isPriority, isBlocked, classify, areaOf, typeOf,
   priorityLabel, priorityLevels, listLabels, createLabel, addLabel, addListed, addPriority, removeLabel, tidyBody } from "./data.js";
 
@@ -1066,7 +1068,8 @@ export default class Issues extends View {
         .child(div().text_size(11).text_color(t.dim).child(String(g.issues.length))), k === at, t).mt(items.length ? 6 : 0));
     }
 
-    const empty = this.error ? null : this.loading && !issues.length ? "Loading issues…" : !issues.length && this.repo ? "No open issues" : issues.length && !found.length ? "No issues match" : null;
+    const empty = this.error ? null : this.loading && !issues.length ? "Loading issues…" : !issues.length && this.repo ? quip(this, "open", "No open issues") : issues.length && !found.length ? "No issues match" : null;
+    if (issues.length) quip(this, "open", null);
 
     return v_flex().id("issues").size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(12.5)
       .on_key_down((e, cx) => this.listKey(e, cx))
@@ -1075,7 +1078,7 @@ export default class Issues extends View {
       // Header: the repository and a refresh button.
       .child(h_flex().h(32).flex_none().px(14).gap(8).items_center()
         // Mainframe: panel titles share the sidebar header style.
-        .child(h_flex().flex_none().gap(6).items_center().font_family("IBM Plex Mono").text_size(11).child(div().w(3).h(11).bg(t.accent)).child(div().font_semibold().text_color(t.foreground).child("ISSUES")).child(div().text_color(t.dim).child("//")).child(div().text_color(t.dim).child(String(this.repo ? issues.length : 0).padStart(2, "0"))))
+        .child(h_flex().flex_none().gap(6).items_center().font_family("IBM Plex Mono").text_size(11).child(div().w(3).h(11).bg(t.accent)).child(div().font_semibold().text_color(t.foreground).child("ISSUES")).child(div().text_color(t.dim).child("//")).child(div().text_color(t.dim).child(roll("issues-n", String(this.repo ? issues.length : 0).padStart(2, "0"), 11))))
         .when(Boolean(this.repo), el => el.child(div().flex_1().min_w(0).truncate().font_family("IBM Plex Mono").text_size(11.5).text_color(t.foreground).child(this.repo)))
         .when(!this.repo, el => el.child(div().flex_1()))
         .child(div().id("issues-refresh").size(24).flex_none().flex().items_center().justify_center().rounded(2).cursor_pointer()

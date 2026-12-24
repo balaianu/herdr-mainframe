@@ -273,6 +273,9 @@ export function agentRow(t, a, o) {
     })
     .on_click(() => run("pane.focus", { pane: a.pane }))
     .on_mouse_down("right", () => onMenu(a))
+    // Mainframe: an agent that starts to wait lights its row toward the tabs.
+    .when(Boolean(change) && a.status === "blocked", (el) => el.relative()
+      .child(div().absolute().left_0().bottom_0().h(2).w(`${Math.round(Math.min(1, change.p * 1.6) * 100)}%`).bg(t.blocked)))
     // The icon folds the helpers too, unless one needs you.
     .when(Boolean(pic), (el) => el.child(div().id(`agent-fold-${a.address}`).flex_none()
       .when(subs.length > 0 && !helpers.forced, (el) => el.on_click(toggleHelpers(a, helpers.folded))).child(pic)))

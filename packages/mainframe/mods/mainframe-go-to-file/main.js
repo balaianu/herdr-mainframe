@@ -24,6 +24,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { spaces, panes, focused, theme, props, closeOverlay, run, shared, setShared, nextCommand, checking } from "herdr";
+import { quip } from "./quip.js";
 import * as match from "./match.js";
 import * as ops from "./ops.js";
 import * as fieldKeys from "./fieldkeys.js";
@@ -266,7 +267,8 @@ export default class GoToFile extends View {
     // Also before the machine is asked: what shows is from its last answer, or from the list.
     if (this.cut && (this.asking || this.poolKey !== queryKey(q))) return "Looking…";
     if (this.cut && this.more && this.poolKey === queryKey(q)) return `Many matches on ${where}. Type more to narrow them.`;
-    if (!this.rows.length) return "No file matches";
+    if (!this.rows.length) return quip(this, "none", "No file matches");
+    quip(this, "none", null);
     return this.total > this.rows.length ? `The best ${num(this.rows.length)} of ${count(this.total, "match", "matches")}` : count(this.total, "match", "matches");
   }
 

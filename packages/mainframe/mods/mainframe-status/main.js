@@ -6,6 +6,7 @@ import { h_flex } from "gpui-base";
 import { agents, run, shared, setShared, theme, checking, window } from "herdr";
 // names: made-up names while shared `names.hidden` is on.
 import * as alias from "./alias.js";
+import { roll } from "./motion.js";
 
 const HUD = "IBM Plex Mono";
 const GROUPS = [
@@ -14,6 +15,8 @@ const GROUPS = [
   ["done", "■", "DONE", "done"],
   ["idle", "○", "IDLE", "dim"],
 ];
+
+const HOLD_MS = 600;
 
 const hidden = () => shared("names.hidden") === true;
 // A remote terminal's address starts with its machine's name.
@@ -90,7 +93,7 @@ export default class Status extends View {
           .child(status === "working" && list.length
             ? div().child(glyph).loop("opacity", { from: 0.35, to: 1, period: 1100 })
             : div().child(glyph))
-          .child(`${list.length} ${label}`);
+          .child(roll(`mf-n-${status}`, String(list.length), 11.5)).child(label);
       }))
       .child(div().w(1).h(14).mx(6).bg(t.border))
       .child(h_flex().gap(6).items_center()
@@ -101,10 +104,13 @@ export default class Status extends View {
         .child(h_flex().gap(4).items_center().child(div().w(3).h(10).bg(t.accent))
           .child(div().text_color(night ? t.accent : t.ansi2).text_size(10).font_semibold().child(night ? "NIGHT SHIFT" : "MF·2049")))
         .child(h_flex().id("mf-clock").font_semibold().text_color(t.foreground)
-          .on_hover((h, cx) => { this.clockHover = h; this.time = clock(); cx.notify(); })
-          .child(this.time.slice(0, 2))
+          .on_hover((h, cx) => { this.clockHover = h; this.time = clock(); if (!h) this.hold?.cancel(); cx.notify(); })
+          // Unmarked, like the barcode: held, the clock plays the session back in the strip.
+          .on_mouse_down("left", (_e, cx) => { this.hold?.cancel(); this.hold = cx.timer.after(HOLD_MS, () => setShared("mainframe-egg.tape", Date.now())); })
+          .on_mouse_up("left", () => this.hold?.cancel())
+          .child(roll("mf-hh", this.time.slice(0, 2), 11.5))
           .child(div().loop("opacity", { from: 0.25, to: 1, period: 2000 }).child(":"))
-          .child(this.time.slice(3, 5))
+          .child(roll("mf-mm", this.time.slice(3, 5), 11.5))
           .when(Boolean(this.clockHover), (el) => el.child(div().text_color(t.dim).child(`:${String(new Date().getSeconds()).padStart(2, "0")}`))))
         .child(div().w(7).h(12).bg(t.accent).loop("opacity", { from: 0, to: 1, period: 1060 })));
   }
