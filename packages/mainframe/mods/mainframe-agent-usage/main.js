@@ -40,7 +40,7 @@
 import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { layoutOptions, notify, exec, readTextFile, writeTextFile, home, appHome, checking, machines, spaces, panes, agents, theme, settings, shared, setShared, run, props, nextCommand, openOverlay, closeOverlay, window as app } from "herdr";
-import { prepare, importedViews, onlineViews, windowDigest, digestRows, weekView, rangeView, yearView, burning, tokens, weekSpan, RANGES, WEEKDAYS, MONTHS, SCRATCH_KEY, EVAL_BOX, YEAR_WEEKS, COLORS, TOP, shiftDay } from "./reduce.js";
+import { prepare, importedViews, onlineViews, windowDigest, digestRows, weekView, rangeView, yearView, burning, tokens, weekSpan, weekSlots, RANGES, WEEKDAYS, MONTHS, SCRATCH_KEY, EVAL_BOX, YEAR_WEEKS, COLORS, TOP, shiftDay } from "./reduce.js";
 import { HOUR_MS, localMidnight, nextLocalMidnight, chartForecast, WEEK_MS } from "./pace.js";
 import { verdict, limitBlock, paceWords, levelColor, dayWord, clock, dur, shortWindow, dryAt, byDanger, widgetRows, shortWhen as whenShort } from "./limits.js";
 import { agentIcon } from "./usage-icon.js";
@@ -49,8 +49,8 @@ import * as alias from "./alias.js";
 import { collectorPath, runLocal } from "./local-run.js";
 import { prepareRemote, runRemote } from "./remote-run.js";
 import { RULES, PRICES, SEEN, cleanRules, cleanPrices, rulesSig, seen as seenList } from "./model-rules.js";
-import { AGENTS as AGENT_LIST, AGENT_IDS, QUOTA_AGENT_IDS, agentOf, agentsOn, COLLECT_DEVCONTAINERS } from "./usage-agents.js";
-import { beginCheck, beginCodexCheck, codexFiveHour, hostName, quotaPrefs, quotaFlags, subscriptionName, collectionKey, linkedViewAt, visibleAgy } from "./subscriptions.js";
+import { AGENTS as AGENT_LIST, AGENT_IDS, QUOTA_AGENT_IDS, agentOf, agentsOn, COLLECT_DEVCONTAINERS, supportsMistral } from "./usage-agents.js";
+import { beginCheck, beginClaudeCheck, beginCodexCheck, codexFiveHour, hostName, quotaPrefs, quotaFlags, subscriptionName, collectionKey, linkedViewAt, visibleAgy, POLL_SOURCES } from "./subscriptions.js";
 import { simpleMode, modeRevision } from "./usage-mode.js";
 import { compactView } from "./compact.js";
 import UsageSettings from "./settings.js";
@@ -60,7 +60,7 @@ const currentKey = enabled => collectionKey(enabled, quotaPrefs(shared));
 const withoutCodex = views => Object.fromEntries(Object.entries(views ?? {}).filter(([id]) => id !== "codex" && !id.startsWith("q:codex:")));
 // A hidden source takes no part in the automatic merge (sourceGroups()): saved views that group
 // sources are of the visibility they were made under (the snapshot's `hidden`).
-const codexSig = prefs => JSON.stringify([prefs.codexSources, prefs.hidden]);
+const cliKey = prefs => JSON.stringify([prefs.claudeSources, prefs.codexSources, prefs.hidden]);
 const sameHidden = (snap, prefs) => JSON.stringify(snap?.hidden ?? {}) === JSON.stringify(prefs.hidden);
 const displayName = (id, view) => view?.label ?? AGENTS[id] ?? subscriptionName(id, shared("names.hidden") === true);
 const SNAPSHOT = () => `${home()}/.local/state/herdr-usage/view.json`;
@@ -201,6 +201,7 @@ const kindOf = (a) => {
   const key = a?.program?.key;
   if (AGENT_IDS.includes(key)) return key;
   const name = (a?.app ?? "").toLowerCase();
+  if (key === "vibe" || /\bvibe\b/.test(name)) return "mistral";
   if (key === "antigravity" || /\b(agy|antigravity)\b/.test(name)) return "agy";
   return AGENT_IDS.find((id) => id !== "agy" && name.includes(id)) ?? null;
 };
@@ -292,9 +293,13 @@ function startCollection(cx, view) {
   const startChecks = machine => {
     const agy = prefs.online && on.includes("agy") && beginCheck(shared, setShared, "agy", machine);
     const copilot = prefs.copilotOnline && on.includes("copilot") && beginCheck(shared, setShared, "copilot", machine);
+    const claude = prefs.claudeOnline && beginClaudeCheck(shared, setShared, machine);
     const codex = prefs.codexOnline && beginCodexCheck(shared, setShared, machine);
     const devin = prefs.devinOnline && on.includes("devin") && beginCheck(shared, setShared, "devin", machine);
-    if (agy || copilot || codex || devin) checks.set(machine, limits => {
+    const mistral = prefs.mistralOnline && on.includes("mistral") && beginCheck(shared, setShared, "mistral", machine);
+    if (agy || copilot || claude || codex || mistral || devin) checks.set(machine, limits => {
+      if (claude) claude(limits?.claudeOnline);
+      if (mistral) mistral(limits?.mistral, limits?.mistralSignedOut);
       if (codex) codex(limits);
       if (agy) agy(limits?.agy);
       if (copilot) copilot(limits?.copilotOnline);
@@ -304,7 +309,8 @@ function startCollection(cx, view) {
   const pending = new Set([null]);
   // Align remote days and hours with the local history.
   const tz = view.localTz ?? null;
-  const flags = [...(withDevcontainers ? [] : ["--no-devcontainers"]), ...AGENT_IDS.filter((a) => !on.includes(a)).map((a) => `--no-${a}`), ...quotaFlags(on, prefs)];
+  const base = [...(withDevcontainers ? [] : ["--no-devcontainers"]), ...AGENT_IDS.filter((a) => !on.includes(a)).map((a) => `--no-${a}`)];
+  const flags = [...base, ...quotaFlags(on, prefs)];
   const others = machines().filter(m => m.name !== null);
   const answers = new Map();
   const ready = [];
@@ -336,7 +342,7 @@ function startCollection(cx, view) {
         // All launches resume in one Herdr task. Repeated hashing can exhaust its 500 ms budget.
         collector ??= prepareRemote(text);
         startChecks(machine);
-        r = await runRemote(exec, machine, collector, [...flags, "--no-quotas"], {
+        r = await runRemote(exec, machine, collector, [...base, ...quotaFlags(on, prefs, false), "--no-quotas"], {
           tz, timeout: COLLECT_TIMEOUT, current: live,
         });
       }
@@ -475,7 +481,7 @@ export default class Usage extends View {
     this.hoverProject = null;
     this.hoverRuler = null; // the ruler whose segment is under the pointer
     this.hoverDay = null;   // an index in the calendar
-    this.hoverWeek = null;  // an earlier week under the pointer: { agent, resets, peak }
+    this.hoverWeek = null;  // an earlier week under the pointer: { agent, resets, peak, none }
     this.open = false;      // the projects list shows all of them
     this.rise = "wait";     // the bars' one rise: wait, start, go, done
     this.lastCollect = 0;
@@ -598,7 +604,7 @@ export default class Usage extends View {
       // Before cacheAt, snapshots could contain a different login’s trail.
       if (s.weeks.copilot?.cacheKey && !s.cacheAt) return;
       if (s.accounts?.copilot && !s.weeks.copilot?.cacheKey) return;
-      this.buildCodexViews(s, quotaPrefs(shared));
+      this.buildOnlineViews(s, quotaPrefs(shared));
       this.snap = s;
       this.version++;
       this.rising(cx);
@@ -682,7 +688,9 @@ export default class Usage extends View {
       if (this.partial) {
         this.partial = false;
         this.snap = this.data = null;
-        this.codexViews = {};
+        this.cliViews = {};
+        this.cliSig = null;
+        this.mistralView = null;
         this.memo = null;
         this.version++;
       }
@@ -693,11 +701,25 @@ export default class Usage extends View {
     }
   }
 
+  mistralPoll(snap, prefs) {
+    const poll = prefs.mistralOnline && shared(POLL_SOURCES)?.mistral;
+    return poll?.at > (snap.weeks.mistral?.at ?? 0) ? poll : null;
+  }
+
   // Keep the snapshot's offline views intact. CLI readings live in shared
   // state and can change between collections, including from a sidebar poll.
-  buildCodexViews(snap, prefs) {
-    this.codexSig = codexSig(prefs);
-    this.codexViews = {};
+  buildOnlineViews(snap, prefs) {
+    const now = Date.now();
+    const poll = this.mistralPoll(snap, prefs);
+    this.mistralView = poll && weekView({ rows: this.data?.rows ?? [], mistral: { at: poll.at, month: poll } }, now, "mistral");
+    this.cliSig = cliKey(prefs);
+    this.cliViews = {};
+    for (const source of prefs.claudeSources) {
+      const id = source.id;
+      // The CLI gives no account id. Never mix its week with a statusline or linked reading.
+      if (id === "claude" && (snap.weeks.claude?.at || snap.imports?.claude)) continue;
+      this.cliViews[id] = { ...weekView({ rows: [], [id]: source }, now, id), source: source.source };
+    }
     if (!prefs.codexSources.length) return;
     // Before the first scan finishes, reconstruct the native windows from
     // the saved session reading, and the rows that split a linked reading
@@ -706,7 +728,7 @@ export default class Usage extends View {
     const codex = this.data?.codex ?? (snap.codex && { ...snap.codex, weeks: w?.earlier, acct: snap.acct?.codex,
       week: w?.end ? { pct: w.pct, resets: w.end, samples: w.samples, trail: w.readings, restarts: w.restarts } : null });
     const rows = this.data?.rows ?? digestRows(snap.codexRows, "codex");
-    this.codexViews = this.codexViewsOf(codex, rows, snap.quotas ?? [], prefs, Date.now(), snap.at);
+    Object.assign(this.cliViews, this.codexViewsOf(codex, rows, snap.quotas ?? [], prefs, now, snap.at));
   }
 
   // Codex's views with its online readings (the files linked with them too), at `now`. They are made
@@ -720,21 +742,22 @@ export default class Usage extends View {
 
   // Also when a visibility changed: the file imports are grouped again from the collection in
   // memory (a restored snapshot's wait for one: reading() leaves them out meanwhile).
-  followCodex(cx) {
+  followOnline(cx) {
+    if (!this.snap || this.onlinePending) return;
     const prefs = quotaPrefs(shared);
     const stale = this.data && !sameHidden(this.snap, prefs);
-    if (!this.snap || this.codexPending || (this.codexSig === codexSig(prefs) && !stale)) return;
-    this.codexPending = true;
+    if (!stale && this.cliSig === cliKey(prefs) && this.mistralView?.at === this.mistralPoll(this.snap, prefs)?.at) return;
+    this.onlinePending = true;
     cx.spawn(async task => {
       await task.sleep(0);
-      this.codexPending = false;
+      this.onlinePending = false;
       // A cancelled preview drops its snapshot while this task sleeps.
       if (!this.snap) return;
       const live = quotaPrefs(shared);
       if (this.data && !sameHidden(this.snap, live)) {
         this.snap = { ...this.snap, hidden: live.hidden, imports: importedViews(this.data, this.snap.quotas ?? [], live, this.snap.at) };
       }
-      this.buildCodexViews(this.snap, live);
+      this.buildOnlineViews(this.snap, live);
       this.version++;
       this.shapes.clear();
       task.notify();
@@ -775,7 +798,7 @@ export default class Usage extends View {
     if (!current()) return;
     // A reading linked to a built-in agent is drawn in that agent's place, with its projects:
     // the colors go by what is drawn. Codex's online readings are linked at each rebuild
-    // (buildCodexViews()), from the rows kept in the snapshot.
+    // (buildOnlineViews()), from the rows kept in the snapshot.
     // A source of Codex's account joins it without a link, an online one maybe after this scan. With
     // no reading of its own (no session files), the Codex row takes the account of its sources
     // when they name one (sourceGroups()).
@@ -838,7 +861,7 @@ export default class Usage extends View {
       this.hoverBar = null;
     }
     this.data = data;
-    this.buildCodexViews(snap, quotaPrefs(shared));
+    this.buildOnlineViews(snap, quotaPrefs(shared));
     this.localTz = data.tz;
     this.cache = new Map(RANGES.map((r) => [`${r.id}|`, ranges[r.id]]));
     this.pending.clear();
@@ -1080,8 +1103,7 @@ export default class Usage extends View {
 
   zoom() { return Number(settings()?.zoom) || 1; }
 
-  // The verdict, the rulers and the default focus, at the snapshot's own moment: the chart is of
-  // that moment too, so all say the same until the next collection.
+  // Each forecast uses the time of its chart, including views rebuilt after a poll.
   reading() {
     const prefs = quotaPrefs(shared);
     const key = `${this.version}|${JSON.stringify(prefs)}`;
@@ -1089,11 +1111,13 @@ export default class Usage extends View {
     if (this.memo?.key === key && wallTime < this.memo.expires) return this.memo;
     const s = this.snap;
     const now = s?.at ?? Date.now();
-    const codex = this.codexSig === codexSig(prefs) ? this.codexViews : null;
+    const cli = this.cliSig === cliKey(prefs) ? this.cliViews : null;
     const saved = sameHidden(s, prefs) ? s?.imports : null;
-    const imports = codex && prefs.codexSources.length ? withoutCodex(saved) : saved;
-    const weeks = { ...dashboardWeeks(s?.weeks, prefs.online), ...imports, ...codex, ...(prefs.copilotOnline && s?.accounts) };
+    const imports = cli && prefs.codexSources.length ? withoutCodex(saved) : saved;
+    const weeks = { ...dashboardWeeks(s?.weeks, prefs.online), ...imports, ...cli, ...(prefs.copilotOnline && s?.accounts) };
+    if (this.mistralView) weeks.mistral = this.mistralView;
     for (const id of Object.keys(weeks)) {
+      if (id === "mistral" && !prefs.mistralOnline) { delete weeks[id]; continue; }
       weeks[id] = linkedViewAt(weeks[id], wallTime);
     }
     const ids = Object.keys(weeks);
@@ -1187,7 +1211,8 @@ export default class Usage extends View {
     try {
       return (await readTextFile(dir + "/mod.json")) != null && (await readTextFile(dir + "/settings.js")) != null
         && (await readTextFile(dir + "/usage-mode.js")) != null
-        && (await readTextFile(dir + "/settings-forecast.js")) != null;
+        && (await readTextFile(dir + "/settings-forecast.js")) != null
+        && await supportsMistral(readTextFile, dir);
     } catch { return false; }
   }
 
@@ -1210,7 +1235,7 @@ export default class Usage extends View {
         .child(div().child(`${working} ${working === 1 ? "agent" : "agents"} working`)));
     }
     el.child(div().flex_1());
-    const setup = s?.claudeInstalled && !s.weeks.claude?.at && !s.imports?.claude && !quotaPrefs(shared).hidden.claude;
+    const setup = s?.claudeInstalled && !s.weeks.claude?.at && !s.imports?.claude && !this.cliViews?.claude && !quotaPrefs(shared).hidden.claude;
     if (setup) {
       el.child(div().id("usage-setup-claude").tab_index(0).role("button").focus(s => s.border_1().border_color(t.accent)).px(7).py(3).rounded(4).cursor_pointer().text_size(LABEL)
         .text_color(t.accent).hover(st => st.bg(t.hover))
@@ -2349,10 +2374,10 @@ export default class Usage extends View {
     });
   }
 
-  // The weekly limits with earlier weeks: [agent, weeks].
+  // The weekly limits with earlier weeks: [agent, weeks], a place for each week without a record too.
   // The earlier weeks, by agent; and Copilot's earlier months, a row of their own.
   earlierGroups() {
-    return Object.entries(this.reading().weeks).filter(([, w]) => !w?.month).map(([a, w]) => [a, w?.earlier ?? []]).filter(([, e]) => e.length);
+    return Object.entries(this.reading().weeks).filter(([, w]) => !w?.month).map(([a, w]) => [a, weekSlots(w)]).filter(([, e]) => e.length);
   }
   earlierMonths() {
     const e = this.reading().weeks.copilot?.earlier ?? [];
@@ -2447,7 +2472,8 @@ export default class Usage extends View {
   // ended, `h` px tall, `pitch` apart, the newest against the percentage. A week that ran dry
   // has a cap in the foreground color on its bar, so it doesn't differ from a tight one by color
   // alone. A Codex week whose reset moved, so it ended before its week was out (`ended`), has a
-  // dashed outline over its slot. The pointer on a week names it under the bars (hoverWeek).
+  // dashed outline over its slot. A week without a record is a line at the foot of its place, with
+  // no track. The pointer on a week names it under the bars (hoverWeek).
   earlierWeeks(t, agent, shown, h, pitch) {
     const bw = Math.max(4, Math.min(EARLIER_BAR_MAX, Math.round(pitch * 0.7)));
     // Each week a bar on a track of the full height, so a low week reads as low.
@@ -2456,16 +2482,16 @@ export default class Usage extends View {
       // A week cut short (its reset moved): a dashed outline on its track, the fill and the cap
       // inset 2 px inside it, so the dashes show on a full bar too.
       const o = wk.ended ? 2 : 0, fw = bw - 2 * o, fh = h - 2 * o;
-      const v = Math.max(2, Math.min(100, wk.peak) / 100 * fh);
+      const v = wk.none ? 2 : Math.max(2, Math.min(100, wk.peak) / 100 * fh);
       const on = this.hoverWeek?.agent === agent && this.hoverWeek?.resets === wk.resets;
       const bar = div().id(`usage-ew-${agent}-${i}`).absolute().left(Math.round(i * pitch + (pitch - bw))).top(0).w(bw).h(h)
         .on_hover((hov, cx) => {
-          if (hov) { if (!on) { this.hoverWeek = { agent, resets: wk.resets, peak: wk.peak, ended: wk.ended }; cx.notify(); } }
+          if (hov) { if (!on) { this.hoverWeek = { agent, resets: wk.resets, peak: wk.peak, ended: wk.ended, none: wk.none }; cx.notify(); } }
           else if (this.hoverWeek?.agent === agent && this.hoverWeek?.resets === wk.resets) { this.hoverWeek = null; cx.notify(); }
         })
-        .child(div().absolute().left(0).top(0).w(bw).h(h).rounded(1.5).bg(on ? t.selected : t.hover)
-          .when(o > 0, (d) => d.border(1).border_dashed().border_color(t.muted)))
-        .child(div().absolute().left(o).top(o + fh - v).w(fw).h(v).rounded(1.5).bg(levelColor(endLevel(wk.peak), t)));
+        .when(!wk.none || on, (d) => d.child(div().absolute().left(0).top(0).w(bw).h(h).rounded(1.5).bg(on ? t.selected : t.hover)
+          .when(o > 0, (track) => track.border(1).border_dashed().border_color(t.muted))))
+        .child(div().absolute().left(o).top(o + fh - v).w(fw).h(v).rounded(1.5).bg(wk.none ? t.border : levelColor(endLevel(wk.peak), t)));
       if (wk.peak >= 100) bar.child(div().absolute().left(o).top(o).w(fw).h(2).rounded_t(1.5).bg(t.foreground));
       area.child(bar);
     });
@@ -2474,7 +2500,7 @@ export default class Usage extends View {
       .child(h_flex().w(EARLIER_LABEL).flex_none().gap(6).items_center().text_color(t.muted).child(agentIcon(agent, 12)).child(div().min_w(0).truncate().id(`earlier-name-${agent}`).tooltip(displayName(agent, this.reading().weeks[agent])).child(displayName(agent, this.reading().weeks[agent]))))
       .child(div().flex_1().min_w(8))
       .child(area)
-      .child(div().w(EARLIER_PCT).ml(6).flex_none().text_right().text_color(t.dim).font_family(MONO).child(`${Math.round(last.peak)}%`));
+      .child(div().w(EARLIER_PCT).ml(6).flex_none().text_right().text_color(t.dim).font_family(MONO).child(last.none ? "–" : `${Math.round(last.peak)}%`));
   }
 
   // The earlier week or month under the pointer in words, "" with none. A week names its agent
@@ -2482,7 +2508,7 @@ export default class Usage extends View {
   earlierWords(rows) {
     const hw = this.hoverWeek;
     if (!hw) return "";
-    const peak = hw.peak >= 100 ? "ran dry" : `${Math.round(hw.peak)}%`;
+    const peak = hw.none ? "no record" : hw.peak >= 100 ? "ran dry" : `${Math.round(hw.peak)}%`;
     if (hw.agent === "copilot") return `${monthOf(hw.resets)}: ${peak}`;
     const who = rows > 1 ? `${displayName(hw.agent, this.reading().weeks[hw.agent])}, ` : "";
     return `${who}${weekSpan(hw.resets, hw.ended)}: ${peak}${hw.ended ? `, reset ${early(hw.resets - hw.ended)} early` : ""}`;
@@ -2608,7 +2634,7 @@ export default class Usage extends View {
     const t = theme();
     const enabled = agentsOn(shared);
     this.followSettings(cx, enabled);
-    this.followCodex(cx);
+    this.followOnline(cx);
     const root = v_flex().id("usage").size_full().min_h(0).bg(t.popover).text_color(t.foreground).text_size(BODY)
       .track_focus(this.handle).tab_index(0).tab_stop(false)
       .on_key_down((e, cx) => this.key(e, cx))
@@ -2636,7 +2662,7 @@ export default class Usage extends View {
     if (!matching && (this.snap || shared(DASHBOARD_LIMITS))) {
       const limits = shared(DASHBOARD_LIMITS) ?? {};
       const value = id => enabled.includes(id) ? limits[id] : null;
-      const rows = widgetRows(value("claude"), value("codex"), Date.now(), value("copilot"), value("agy"), limits.quotas, prefs, enabled.includes("copilot") ? limits.online : [], value("devin"));
+      const rows = widgetRows(value("claude"), value("codex"), Date.now(), value("copilot"), value("agy"), limits.quotas, prefs, enabled.includes("copilot") ? limits.online : [], value("mistral"), value("devin"));
       const list = v_flex().px(PAD).py(10);
       for (const row of rows) {
         list.child(this.quotaRow(t, row.agent, row.reset ? row.words : `${row.pct}%`, row.label));

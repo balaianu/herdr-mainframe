@@ -13,3 +13,5 @@ Extension classification is deliberate in a dev cockpit: `.ts` is TypeScript, no
 ## Behavior to preserve
 
 Upstream's file actions, plus: `close()` stops the media player; the media bar renders below the tree only while a player is active. Data dirs are namespaced `data/mainframe-file-explorer-media` (and `-diagrams` for the dormant slices).
+
+An open folder that something else deletes is taken out of the tree instead of stopping every load before git is read (upstream `fc7c81f`; `refresh.test.mjs`).

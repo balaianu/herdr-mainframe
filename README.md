@@ -32,8 +32,8 @@ One person's daily driver, published as is: the tested combination below is what
 - **Agent glyphs and activity ticker** — a shape for each agent state, and recent
   token use in the top strip; each has a switch in Settings
 - **Agent Usage** — subscription limits, token pace and weekly forecast, in the sidebar
-  and as a full dialog (`cmd-shift-u`), for Claude Code, Codex, Copilot, OpenCode,
-  Antigravity and Devin
+  and as a full dialog (`cmd-shift-u`), for Claude Code, Codex, Copilot,
+  Mistral Vibe, OpenCode, Antigravity and Devin
 - **Files / Search / Git** — explorer with icons and undo, project-wide search and
   replace (`cmd-shift-f`), commit graph panel with side-by-side diffs
 - **Media** — a now-playing strip and overlay for anything MPRIS (Spotify, browsers,
@@ -41,7 +41,7 @@ One person's daily driver, published as is: the tested combination below is what
   Winamp skins), and audio/images/video in the Files panel — playback only ever on
   explicit double-click or Enter
 - **Issues** — the focused repository's open GitHub issues, grouped by what is ready to
-  start, with one click to copy an issue for an agent. Needs a signed-in `gh`
+  start, with one click to start an agent on one or copy it. Needs a signed-in `gh`
 - **Databases** — browse the space's SQLite, MySQL, MariaDB and PostgreSQL databases
   and run SQL in a pane; every write is shown for review first. Needs a small helper
   you build once, see [Database Explorer](#database-explorer)

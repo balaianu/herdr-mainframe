@@ -38,6 +38,17 @@ test("source, account and provider are separate until explicitly linked", () => 
   assert.equal(subscriptionReadings({ claude }, [pi], { ...prefs, hidden: { claude: true } }, now).length, 0);
 });
 
+test("sources of one subscription share an earlier week when their resets differ a little, with the higher peak", () => {
+  const before = resets - WEEK_MS;
+  const linked = weeks => subscriptionReadings({ claude }, [{ ...pi, weeks }], prefs, now)[0].weeks;
+  assert.deepEqual(linked([{ resets: before + 185, peak: 80 }]), claude.weeks);
+  assert.deepEqual(linked([{ resets: before - 1000, peak: 90 }, { resets: before - WEEK_MS + 7, peak: 30 }]),
+    [{ resets: before - 1000, peak: 90 }, { resets: before - WEEK_MS + 7, peak: 30 }]);
+  // A higher peak doesn't move the week it stands for: one 4 hours from the first stays its own.
+  assert.deepEqual(linked([{ resets: before + 2 * HOUR_MS, peak: 86 }, { resets: before + 4 * HOUR_MS, peak: 90 }]),
+    [{ resets: before + 2 * HOUR_MS, peak: 86 }, { resets: before + 4 * HOUR_MS, peak: 90 }]);
+});
+
 test("same-provider files can link without a native agent, keeping the live reading over an expired one", () => {
   const alt = { ...pi, source: "other", at: now - 100, week: { pct: 100, resets: now } };
   const links = { [quotaId(alt)]: id };
@@ -272,7 +283,7 @@ test("Agy fallback rows keep group labels after a failed collection without a sn
   const el = captureText(words);
   const { mod } = agyPanel({ DASHBOARD_LIMITS: "mainframe-agent-usage.limits", theme: () => ({}),
     agentIcon: el, div: el, h_flex: el, v_flex: el });
-  Object.assign(mod, { failed: "Collector unavailable", header: el, followSettings() {}, followCodex() {} });
+  Object.assign(mod, { failed: "Collector unavailable", header: el, followSettings() {}, followOnline() {} });
   mod.draw(events().cx);
   assert.deepEqual(words.filter(w => /^agy[: ]/i.test(w)), ["Agy Gemini", "Agy Claude/GPT"]);
 });
@@ -296,7 +307,8 @@ test("online permissions are independent, revocable and gated by the agent on ev
   const collect = async flags => {
     await mod.collect(events().cx);
     assert.equal(mod.failed, null);
-    assert.deepEqual(calls.splice(0).map(args => Array.from(args)), [flags, [...flags, "--no-quotas"]]);
+    // omp's limits are on by default and local only: a connected machine gets --no-quotas.
+    assert.deepEqual(calls.splice(0).map(args => Array.from(args)), [[...flags, "--omp-quotas"], [...flags, "--no-quotas"]]);
   };
   await collect([]);
   assert.deepEqual(Array.from(mod.weekly()), [id]);
@@ -340,6 +352,12 @@ test("the standalone controls use the settings keys and require a second click t
     subscriptionSettings(viewState, {});
     controls.get(key)({ notify() {}, timer: { after() {} }, write_to_clipboard(s) { state.copy = s; } });
   };
+  subscriptionSettings({ helpers: { mistral: false } }, {});
+  assert.equal(controls.has("online-mistral"), false);
+  assert.equal(controls.has("visible-mistral"), false);
+  assert.ok(controls.has("online-codex"));
+  click("online-mistral");
+  assert.equal(state[registry.MISTRAL_QUOTA_NETWORK], true);
   click("link-" + id);
   assert.match(details.get("Claude · Pi · example"), /^Unlinked/);
   assert.match(details.get("Antigravity CLI"), /require an online check/);
@@ -380,6 +398,15 @@ test("the standalone controls use the settings keys and require a second click t
   click("visible-claude");
   assert.equal(state[HIDDEN_QUOTAS].claude, true);
   assert.equal(state["mainframe-agent-usage.claude"], undefined);
+  click("online-claude");
+  const get = key => state[key], set = (key, value) => { state[key] = value; };
+  subscriptions.beginClaudeCheck(get, set)({ at: now, fable: { pct: 20, resets } });
+  const fable = quotaPrefs(get).claudeSources[0].id;
+  click("visible-" + fable);
+  assert.equal(state[HIDDEN_QUOTAS][fable], true);
+  assert.equal(quotaPrefs(get).claudeOnline, true);
+  click("online-claude");
+  assert.deepEqual(quotaPrefs(get).claudeSources, []);
   click("online-codex");
   const live = { source: "CLI", provider: "codex", machine: null, key: "login", at: now, week: { pct: 21, resets } };
   state[subscriptions.CODEX_SOURCES] = [live];
@@ -680,6 +707,18 @@ test("status distinguishes permissions and failed, pending and completed checks 
   assert.doesNotMatch(status(), /success|received|Checking/);
 });
 
+test("a failed check names the program that a person installs and signs in to", () => {
+  const state = {}, shared = key => state[key], set = (key, value) => { state[key] = value; };
+  const { checkStatus } = functionsFrom(new URL("settings-subscriptions.js", import.meta.url),
+    { ...subscriptions, shared }, ["checkStatus"]);
+  const named = registry.ONLINE_QUOTAS.map(provider => {
+    set(provider.key, true);
+    subscriptions.beginCheck(shared, set, provider.id)(null);
+    return checkStatus(provider, true, false, now).match(/Check that (.+) is installed/)?.[1];
+  });
+  assert.deepEqual(named.sort(), ["Antigravity CLI", "Claude Code", "Codex CLI", "Copilot CLI", "Devin CLI", "Mistral Vibe CLI"]);
+});
+
 test("linking shows the destination, warns about hidden rows and rechecks the cache before saving", () => {
   const other = { ...pi, account: "private-profile", at: now - 5000, fiveHour: claude.fiveHour };
   const target = quotaId(other);
@@ -851,6 +890,118 @@ test("settings schedule one redraw per pending check deadline and ignore superse
   assert.equal(pending.length, 2);
 });
 
+test("the dashboard follows newer Vibe polls until a fresher scan or an opt-out", async () => {
+  const state = { [registry.MISTRAL_QUOTA_NETWORK]: true };
+  const month = { pct: 18, start: resets - 30 * 24 * HOUR_MS, resets };
+  const mistral = { at: now - 1000, month };
+  const mod = panel(state, { exec: async () => ({ code: 0, stdout: JSON.stringify({ rows: [], limits: { mistral } }) }) });
+  const { cx, settle } = events();
+  await mod.collect(cx);
+  assert.equal(mod.reading().weeks.mistral.pct, 18);
+  mod.shapes.set("old", {});
+  state[subscriptions.POLL_SOURCES] = { mistral: { ...month, at: now, pct: 95 } };
+  mod.followOnline(cx);
+  await settle();
+  assert.equal(mod.reading().weeks.mistral.pct, 95);
+  assert.equal(mod.shapes.size, 0);
+  mistral.at = now + 1000;
+  mistral.month.pct = 97;
+  await mod.collect(cx);
+  mod.followOnline(cx);
+  await settle();
+  assert.equal(mod.reading().weeks.mistral.pct, 97);
+  state[registry.MISTRAL_QUOTA_NETWORK] = false;
+  assert.equal(mod.reading().weeks.mistral, undefined);
+});
+
+test("Fable has a separate weekly limit and visibility without claiming Claude's projects", async () => {
+  const state = { [registry.CLAUDE_QUOTA_NETWORK]: true };
+  const cli = { at: now, week: { pct: 42, resets }, fable: { pct: 73, resets } };
+  let native = claude;
+  const mod = panel(state, {
+    exec: async (_cmd, args) => ({ code: 0, stdout: JSON.stringify({
+      rows: [], limits: { claude: native, claudeOnline: args.includes("--claude-quota-network") ? cli : null },
+    }) }),
+  });
+  await mod.collect(events().cx);
+  assert.equal(mod.failed, null);
+  const fable = mod.weekly().find(id => subscriptions.subscriptionName(id) === "Fable");
+  assert.ok(fable);
+  assert.equal(mod.reading().weeks[fable].pct, 73);
+  assert.equal(mod.reading().weeks[fable].split, undefined);
+  assert.equal(mod.reading().weeks.claude.pct, 38);
+  state[HIDDEN_QUOTAS] = { [fable]: true };
+  assert.deepEqual(Array.from(mod.weekly()), ["claude"]);
+  state[HIDDEN_QUOTAS] = {};
+  native = null;
+  await mod.collect(events().cx);
+  assert.equal(mod.reading().weeks.claude.pct, 42);
+  assert.equal(mod.reading().weeks[fable].pct, 73);
+  state[registry.CLAUDE_QUOTA_NETWORK] = false;
+  assert.deepEqual(Array.from(mod.weekly()), []);
+});
+
+test("Fable follows the latest check per host and keeps remote names private", () => {
+  const state = { [registry.CLAUDE_QUOTA_NETWORK]: true };
+  const get = k => state[k], set = (k, v) => { state[k] = v; };
+  const check = host => subscriptions.beginClaudeCheck(get, set, host);
+  const rows = () => limits.limitRows(null, null, now, null, null, [], quotaPrefs(get));
+  const reading = pct => ({ at: now, fable: { pct, resets } });
+  const late = check("workstation");
+  check("workstation")(reading(12));
+  check()(reading(0));
+  late(reading(95));
+  assert.deepEqual(rows().map(r => r.pct), [0, 12]);
+  state["names.hidden"] = true;
+  assert.doesNotMatch(rows()[1].label, /workstation/);
+  check("workstation")(null);
+  assert.equal(rows()[1].pct, 12);
+  check("workstation")({ at: now, week: { pct: 35, resets } });
+  assert.deepEqual(rows().map(r => r.pct), [0]);
+  const revoked = check();
+  state[registry.CLAUDE_QUOTA_NETWORK] = false;
+  revoked(reading(90));
+  assert.deepEqual(rows(), []);
+  state[registry.CLAUDE_QUOTA_NETWORK] = true;
+  assert.equal(rows()[0].pct, 0);
+});
+
+test("an unreadable Claude limit keeps its last reading and age while the other one updates", () => {
+  const state = { [registry.CLAUDE_QUOTA_NETWORK]: true };
+  const get = k => state[k], set = (k, v) => { state[k] = v; };
+  const check = reading => subscriptions.beginClaudeCheck(get, set)(reading);
+  const shown = () => quotaPrefs(get).claudeSources.map(q => [q.at, q.week.pct]);
+  check({ at: now, week: { pct: 20, resets }, fable: { pct: 60, resets } });
+  check({ at: now + 1, week: { pct: 21, resets }, fable: null });
+  check({ at: now + 2, week: { pct: 22, resets }, fable: null });
+  assert.deepEqual(shown(), [[now + 2, 22], [now, 60]]);
+  check({ at: now + 3, week: null, fable: { pct: 61, resets } });
+  assert.deepEqual(shown(), [[now + 2, 22], [now + 3, 61]]);
+  check({ at: now + 4, week: { pct: 23, resets } });
+  assert.deepEqual(shown(), [[now + 4, 23]]);
+  check({ at: now + 5, week: { pct: 24, resets }, fable: null });
+  assert.deepEqual(shown(), [[now + 5, 24]]);
+  check({ at: now + 6, week: { pct: 25, resets }, fable: { pct: 62, resets } });
+  check({ at: now + 7, week: null });
+  assert.deepEqual(shown(), [[now + 6, 25]]);
+  check({ at: now + 8 });
+  assert.deepEqual(shown(), []);
+});
+
+test("hidden Claude CLI readings are listed only when hidden rows are asked for", () => {
+  const state = { [registry.CLAUDE_QUOTA_NETWORK]: true };
+  const get = k => state[k], set = (k, v) => { state[k] = v; };
+  subscriptions.beginClaudeCheck(get, set)({ at: now, week: { pct: 42, resets }, fable: { pct: 73, resets } });
+  const ids = quotaPrefs(get).claudeSources.map(q => q.id);
+  state[HIDDEN_QUOTAS] = Object.fromEntries(ids.map(id => [id, true]));
+  const listed = (more, own = null) => subscriptions.pollReadings(own, null, now, null, null, [], { ...quotaPrefs(get), ...more }, [])
+    .map(r => [r.id, r.week.pct]);
+  assert.deepEqual(listed({}), []);
+  assert.deepEqual(listed({ showHidden: true }), [[ids[0], 42], [ids[1], 73]]);
+  // The statusline's own reading still wins over the CLI's account week.
+  assert.deepEqual(listed({ showHidden: true }, { at: now, pct: 38, resets }), [["claude", 38], [ids[1], 73]]);
+});
+
 test("Codex CLI reads each machine separately and replaces stale session windows only after linking", async () => {
   const local = { provider: "codex", source: "CLI", key: "login", at: now, week: { pct: 21, resets },
     fiveHour: { pct: 29, resets: now + HOUR_MS } };
@@ -871,7 +1022,7 @@ test("Codex CLI reads each machine separately and replaces stale session windows
   const localId = quotaId(local), remoteId = quotaId({ ...local, machine: "workstation" });
   await mod.collect(events().cx);
   assert.equal(mod.failed, null);
-  assert.deepEqual(calls.map(a => Array.from(a)), [["--codex-quota-network"], ["--codex-quota-network", "--no-quotas"]]);
+  assert.deepEqual(calls.map(a => Array.from(a)), [["--codex-quota-network", "--omp-quotas"], ["--codex-quota-network", "--no-quotas"]]);
   assert.equal(mod.reading().weeks.codex.pct, 11);
   assert.equal(mod.reading().weeks[localId].pct, 21);
   assert.equal(mod.reading().weeks[remoteId].pct, 90);
@@ -892,7 +1043,7 @@ test("Codex CLI reads each machine separately and replaces stale session windows
   const poll = subscriptions.beginCodexCheck(k => state[k], (k, v) => { state[k] = v; });
   poll({ codexOnline: { ...local, at: now + 100, week: { pct: 22, resets } } });
   const { cx, settle } = events();
-  restored.followCodex(cx);
+  restored.followOnline(cx);
   await settle();
   assert.equal(restored.reading().weeks.codex.pct, 22);
   state[registry.CODEX_QUOTA_NETWORK] = false;
@@ -940,7 +1091,7 @@ test("restored CLI forecasts use the current view time while native forecasts st
   mod.snap = { at, weeks: { claude: { none: true, fiveHour } } };
   for (const week of [undefined, { pct: 30, resets }]) {
     cli.week = week;
-    mod.buildCodexViews(mod.snap, quotaPrefs(k => state[k]));
+    mod.buildOnlineViews(mod.snap, quotaPrefs(k => state[k]));
     const { rulers } = mod.reading();
     const short = rulers.find(r => r.agent === quotaId(cli) && !r.week);
     assert.equal(short.block.pace.runsOutAt, now + 2 * HOUR_MS);
@@ -958,7 +1109,7 @@ test("a native week linked to a live CLI short window keeps the chart and headli
     [QUOTA_LINKS]: { [quotaId(cli)]: "codex" } };
   const mod = panel(state, { Date: class extends Date { static now() { return now; } } });
   mod.snap = { at, codex: { at }, weeks: { codex: { at, end: resets, pct: 30 } } };
-  mod.buildCodexViews(mod.snap, quotaPrefs(k => state[k]));
+  mod.buildOnlineViews(mod.snap, quotaPrefs(k => state[k]));
   const [week, short] = mod.reading().rulers;
   assert.equal(week.view.now, at);
   assert.equal(week.forecastAt, at);
@@ -1213,15 +1364,31 @@ test("a built-in row with nothing of its own is the subscription of its provider
   assert.deepEqual(ids({}, [omp], { links: { [quotaId(omp)]: quotaId(omp) } }), [quotaId(omp)]);
 });
 
+test("without a built-in reading, the source with history keeps the week's trail under a newer reading", () => {
+  const trail = [[now - 20 * HOUR_MS, 0], [now - 10 * HOUR_MS, 10], [now - 2 * HOUR_MS, 24]];
+  const omp = { provider: "codex", source: "omp", account: acct(9).slice(0, 12), acct: acct(9), at: now - 2 * HOUR_MS, week: { pct: 24, resets, trail } };
+  const cli = { provider: "codex", source: "CLI", key: "login", machine: null, acct: acct(9), at: now - 60_000, week: { pct: 29, resets } };
+  const [codex] = subscriptionReadings({}, [omp, cli], {}, now);
+  assert.deepEqual([codex.id, codex.week.pct, codex.source], ["codex", 29, "CLI"]);
+  assert.deepEqual(codex.week.trail.slice(0, 3), trail);
+  // The dashboard's view charts it from the trail's start, not from the online reading.
+  const view = reduce.importedViews({ rows: [] }, [omp, cli], {}, now).codex;
+  assert.deepEqual([view.pct, view.readings[0]], [29, trail[0]]);
+  // Without any trail, the newest still wins alone, as before.
+  const bare = { ...omp, week: { pct: 24, resets } };
+  const [plain] = subscriptionReadings({}, [bare, cli], {}, now);
+  assert.deepEqual([plain.week.pct, plain.week.trail], [29, undefined]);
+});
+
 test("the dashboard draws an online reading and a file of one account once, as Codex", () => {
-  // The owner's case: no Codex sessions, Codex CLI and a quota file read one account, no links.
+  // The owner's case: no Codex sessions, Codex CLI and omp read one account, no links.
   const omp = { v: 1, provider: "codex", source: "omp", account: acct(9).slice(0, 12), acct: acct(9), at: now - 4 * 60_000, week: { pct: 28, resets } };
   const cli = { provider: "codex", source: "CLI", key: "login", machine: null, acct: acct(9), at: now, week: { pct: 29, resets } };
   const state = { [registry.CODEX_QUOTA_NETWORK]: true, [subscriptions.CODEX_SOURCES]: [cli] };
   const mod = panel(state, { Date: class extends Date { static now() { return now; } } });
   const data = { rows: [] };
   mod.snap = { at: now, weeks: {}, quotas: [omp], imports: reduce.importedViews(data, [omp], {}, now) };
-  mod.buildCodexViews(mod.snap, quotaPrefs(k => state[k]));
+  mod.buildOnlineViews(mod.snap, quotaPrefs(k => state[k]));
   const drawn = () => JSON.parse(JSON.stringify(Array.from(mod.reading().rulers).filter(r => r.week).map(r => [r.agent, r.block.pct]))).sort();
   assert.deepEqual(drawn(), [["codex", 29]]);
   // With a session reading that names no account, the two still make one row, headed by the
@@ -1230,7 +1397,7 @@ test("the dashboard draws an online reading and a file of one account once, as C
   const withCodex = { rows: [], codex };
   mod.snap = { at: now, codex, weeks: { codex: reduce.weekView(withCodex, now, "codex") }, quotas: [omp],
     imports: reduce.importedViews(withCodex, [omp], {}, now) };
-  mod.buildCodexViews(mod.snap, quotaPrefs(k => state[k]));
+  mod.buildOnlineViews(mod.snap, quotaPrefs(k => state[k]));
   mod.version++; // As a rebuild does: reading() is memoized by it.
   assert.deepEqual(drawn(), [["codex", 5], [quotaId(cli), 29]].sort());
 });
@@ -1257,9 +1424,24 @@ test("the owner's word wins: a link, a self-link to keep a source apart, and a h
   assert.deepEqual(subscriptionReadings({ claude: own }, [same], { hidden, showHidden: true }, now).map(x => x.id), ["claude", id]);
 });
 
+test("omp's switches: recorded limits on unless false, online only for literal true, both local and part of the collection key", () => {
+  const prefs = state => quotaPrefs(k => state[k]);
+  const { OMP_QUOTAS, OMP_QUOTA_NETWORK } = registry;
+  const on = prefs({}), network = prefs({ [OMP_QUOTA_NETWORK]: true });
+  assert.deepEqual([on.ompQuotas, on.ompNetwork], [true, false]);
+  assert.equal(prefs({ [OMP_QUOTA_NETWORK]: "true" }).ompNetwork, false);
+  assert.deepEqual(subscriptions.quotaFlags([], on), ["--omp-quotas"]);
+  assert.deepEqual(subscriptions.quotaFlags([], network), ["--omp-quotas", "--omp-quota-network"]);
+  assert.deepEqual(subscriptions.quotaFlags([], prefs({ [OMP_QUOTAS]: false, [OMP_QUOTA_NETWORK]: true })), ["--no-omp-quotas"]);
+  assert.deepEqual(subscriptions.quotaFlags([], prefs({ [OMP_QUOTAS]: false }), false), []);
+  assert.deepEqual(subscriptions.quotaFlags([], network, false), []);
+  const keys = [on, network, prefs({ [OMP_QUOTAS]: false })].map(p => subscriptions.collectionKey(["claude"], p));
+  assert.equal(new Set(keys).size, 3);
+});
+
 test("the built-in accounts survive the dashboard's scan, its snapshot and its publication", async () => {
   const cli = { provider: "codex", source: "CLI", key: "login", machine: null, acct: acct(3), at: now, week: { pct: 21, resets } };
-  const state = { [registry.CODEX_QUOTA_NETWORK]: true, [subscriptions.CODEX_SOURCES]: [cli] };
+  const state = { [registry.CODEX_QUOTA_NETWORK]: true, [subscriptions.CODEX_SOURCES]: [cli], [registry.OMP_QUOTAS]: false };
   const doc = { rows: [], quotas: [{ ...pi, acct: acct(1) }],
     limits: { claude: { ...claude, acct: acct(1) }, codex: { at: now - HOUR_MS, week: { pct: 11, resets }, acct: acct(3) } } };
   const mod = panel(state, { exec: async () => ({ code: 0, stdout: JSON.stringify(doc) }) });
@@ -1286,7 +1468,7 @@ test("the built-in accounts survive the dashboard's scan, its snapshot and its p
   assert.deepEqual([published.claude.acct, published.codex.acct], [acct(1), acct(3)]);
 });
 
-test("Settings shows a same-account source as merged and keeps it apart on request", () => {
+test("Settings shows a same-account source as merged, keeps it apart on request, and switches omp's limits", () => {
   const dashboard = "mainframe-agent-usage.limits";
   const same = { ...pi, acct: acct(1) };
   const first = { ...pi, source: "omp", account: "first", acct: acct(2) }, second = { ...pi, account: "second", acct: acct(2) };
@@ -1324,6 +1506,43 @@ test("Settings shows a same-account source as merged and keeps it apart on reque
   draw();
   const masked = [...details].find(([, detail]) => /^Same account as Claude/.test(detail))[0];
   assert.doesNotMatch(masked, /example/);
+  // omp's card: recorded limits on by default, online only once turned on.
+  assert.match(details.get("Recorded limits"), /up to an hour old. Contacts no service, only your omp login server/);
+  assert.match(details.get("Online limits"), /every service it has a login or API key for, not only Anthropic and OpenAI/);
+  click("omp-quotas");
+  assert.equal(state[registry.OMP_QUOTAS], false);
+  assert.match(details.get("Online limits"), /Turn on recorded limits/);
+  click("omp-quotas");
+  click("omp-network");
+  assert.deepEqual([state[registry.OMP_QUOTAS], state[registry.OMP_QUOTA_NETWORK]], [true, true]);
+});
+
+test("a source's own trail reaches its chart, alone and joined to the built-in week", () => {
+  const minute = 60_000, start = resets - WEEK_MS;
+  const trail = [[start + 2 * HOUR_MS, 5], [start + 20 * HOUR_MS, 12], [now - 2 * HOUR_MS, 20]];
+  const omp = { provider: "codex", source: "omp", account: "abc", at: now - minute, week: { pct: 22, resets, trail } };
+  // Alone: every point of its history is a reading of the chart.
+  const alone = reduce.importedViews({ rows: [] }, [omp], {}, now)[quotaId(omp)];
+  assert.deepEqual(alone.readings, [...trail, [omp.at, 22]]);
+  // Joined to a built-in week, manually or by account: both trails, in time order.
+  const own = [[start + 10 * HOUR_MS, 9]];
+  const native = { at: now - 30 * minute, week: { pct: 21, resets, trail: own, samples: [], restarts: [] }, acct: acct(6) };
+  const links = { [quotaId(omp)]: "codex" };
+  const joined = subscriptionReadings({ codex: native }, [omp], { links }, now)[0];
+  assert.deepEqual(joined.week.trail, [trail[0], own[0], trail[1], trail[2], [native.at, 21]]);
+  assert.equal(joined.week.pct, 22);
+  assert.deepEqual(subscriptionReadings({ codex: native }, [{ ...omp, acct: acct(6) }], {}, now)[0].week, joined.week);
+  const chart = reduce.importedViews({ rows: [], codex: native }, [omp], { links }, now).codex;
+  assert.deepEqual(chart.readings, [trail[0], own[0], trail[1], trail[2], [native.at, 21], [omp.at, 22]]);
+  // Points from before a restart either side recorded are of the limit before it.
+  const restart = start + 30 * HOUR_MS;
+  const after = { ...native, week: { ...native.week, restarts: [[restart, 15]] } };
+  assert.deepEqual(subscriptionReadings({ codex: after }, [omp], { links }, now)[0].week.trail, [own[0], trail[2], [native.at, 21]]);
+  const fell = { ...omp, week: { ...omp.week, restarts: [[restart, 30]] } };
+  assert.deepEqual(subscriptionReadings({ codex: native }, [fell], { links }, now)[0].week.trail, [own[0], trail[2], [native.at, 21]]);
+  // A held drop leaves its trail in the history, under the built-in reading.
+  const held = subscriptionReadings({ codex: native }, [{ ...omp, at: native.at + minute, week: { ...omp.week, pct: 10 } }], { links }, now)[0];
+  assert.deepEqual([held.week.pct, held.week.trail], [21, [trail[0], own[0], trail[1], trail[2]]]);
 });
 
 test("a hidden destination takes no part in the automatic merge either; a link into it still holds", () => {
@@ -1361,7 +1580,7 @@ test("the dashboard groups its saved views again when a source is shown or hidde
   const snapshot = JSON.stringify(mod.snap);
   state[HIDDEN_QUOTAS] = {};
   const { cx, settle } = events();
-  mod.followCodex(cx);
+  mod.followOnline(cx);
   await settle();
   assert.deepEqual(drawn(mod), ["Pi", undefined]);
   // A restored snapshot of the other visibility draws no group of it until a collection.

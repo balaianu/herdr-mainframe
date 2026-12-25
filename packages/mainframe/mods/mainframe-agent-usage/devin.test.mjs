@@ -151,10 +151,10 @@ for (const [name, plan, extra, expected] of [
 
 test('the sidebar names the day and paces it by the clock', () => {
   const devin = { at: NOW, pct: 10, resets: NOW + 3 * DAY, samples: [], fiveHour: { pct: 60, resets: NOW + 12 * H, windowMs: DAY } };
-  const [row] = widgetRows(null, null, NOW, null, null, [], PREFS, [], devin);
+  const [row] = widgetRows(null, null, NOW, null, null, [], PREFS, [], null, devin);
   assert.deepEqual([row.agent, row.label, row.pct, row.even], ['devin', 'Devin day', 60, 50]);
   assert.equal(limitBlock(60, NOW + 12 * H, DAY, NOW).pace.projected, 120);
-  const [old] = widgetRows(null, null, NOW + 13 * H, null, null, [], PREFS, [], devin);
+  const [old] = widgetRows(null, null, NOW + 13 * H, null, null, [], PREFS, [], null, devin);
   assert.deepEqual([old.label, old.old], ['Devin', true]);
 });
 

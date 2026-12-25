@@ -255,14 +255,14 @@ export function short(b, now) {
 
 // Turn the lightweight polls into the same subscription inputs as the panel. Keep the
 // native readings separate so changing a link never replaces an agent's own reading.
-export function widgetRows(claude, codex, now, copilot = null, agy = null, quotas = [], prefs, online = [], devin = null) {
-  return subscriptionRows(pollReadings(claude, codex, now, copilot, agy, quotas, prefs, online, devin), now, false, prefs?.schedule);
+export function widgetRows(claude, codex, now, copilot = null, agy = null, quotas = [], prefs, online = [], mistral = null, devin = null) {
+  return subscriptionRows(pollReadings(claude, codex, now, copilot, agy, quotas, prefs, online, mistral, devin), now, false, prefs?.schedule);
 }
 
 // Both views use the same live windows, pace and stale-reading rules. The
 // sidebar picks one per subscription. The compact list keeps all of them.
-export function limitRows(claude, codex, now, copilot = null, agy = null, quotas = [], prefs, online = [], devin = null) {
-  return subscriptionRows(pollReadings(claude, codex, now, copilot, agy, quotas, prefs, online, devin), now, true, prefs?.schedule);
+export function limitRows(claude, codex, now, copilot = null, agy = null, quotas = [], prefs, online = [], mistral = null, devin = null) {
+  return subscriptionRows(pollReadings(claude, codex, now, copilot, agy, quotas, prefs, online, mistral, devin), now, true, prefs?.schedule);
 }
 
 function subscriptionRows(subscriptions, now, all, schedule) {
