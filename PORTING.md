@@ -6,7 +6,7 @@ reference clone can live anywhere on the porter's machine — clone
 https://github.com/stefanoginella/herdr-powertools and substitute its path
 for `<upstream>` below.
 
-**Baseline: upstream commit `8af8a82` (2026-12). All ports current to this commit.**
+**Baseline: upstream commit `6ab0184` (2026-12-25). All ports current to this commit.**
 
 | mainframe mod | upstream source | relationship | notes |
 |---|---|---|---|
@@ -32,7 +32,7 @@ for `<upstream>` below.
 ## The editor family
 
 Vendored from Power Tools so the package installs on its own. All four are current
-to `8af8a82` (go-to-file and back-and-forward have no code change since `4121537`):
+to `6ab0184` (no code change since `8af8a82`; go-to-file and back-and-forward none since `4121537`):
 
 | mainframe mod | upstream source | relationship |
 |---|---|---|
@@ -53,9 +53,23 @@ upstream README screenshot test is dropped, the copy-path tests load the
 family's Files panel, and the remote listing tests are
 skipped without ripgrep.
 
-## Port ledger: `4121537` to `8af8a82`
+## Port ledger: `8af8a82` to `6ab0184`
 
 **port**: upstream's change is in. **absorb**: taken into something of ours. **skip**: not taken.
+
+| Upstream commits | Area | Choice | Notes |
+|---|---|---|---|
+| 946dd7a 6166ddc abf73c8 | machine-stats | port | `stats-row.js` in both mods, `parse.js` copy in the strip too |
+| b066c84 | mark-agents-unread, spaces-sidebar | port | |
+| d4a20e0 | spaces-sidebar | port | |
+| 16126ab 0ba28e8 37d18c5 88e658e 6a00d89 | git-panel | port | `docs/tests/writers.mjs` points at `mainframe-git-panel` |
+| fc7c81f | file-explorer | port | the media routing and the autoplay invariant are untouched |
+| 91625c5 540e07a e0c8998 c0cb0e1 e9c51fd a835452 19fcfc6 180b812 2037790 38aab85 | agent-usage, settings panels | port | Devin re-added beside Mistral Vibe at each rewritten point; positional readings take `mistral`, then `devin`; `OWN_HISTORY` holds `agy`, `devin` and `mistral`; the failed-check hint also names Devin CLI |
+| 9609aed | issues | port | upstream's new list layout, with 2 px corners and mono issue numbers; the menu's request channel is `mainframe-issues.request` |
+| 836fab2 | holiday-goodies, tabs-names, settings | skip | full-color seasonal pictures over the agents' icons do not fit this look; a mod of its own, so it can be taken later. `goodie.js`, `birthday.js` and their settings rows are left out with it |
+| 9d01697 09607f1 9d5f67d ddce398 5a66c99 4aa147b db6304e 48793f1 6ab0184 | upstream docs, triage tooling, funding | skip | nothing the package ships |
+
+## Port ledger: `4121537` to `8af8a82`
 
 | Upstream commits | Area | Choice | Notes |
 |---|---|---|---|

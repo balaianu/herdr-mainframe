@@ -27,13 +27,20 @@ package contacts the author or any endpoint of his. What does move:
 - **Install and update**: `git` fetches this repository (or your agent does);
   `mainframe.py` itself downloads nothing.
 - **Usage quotas**: off by default. Turning on an online quota check in the
-  Agent Usage settings lets that agent's own CLI (Codex, Copilot, Antigravity,
-  Devin) contact its service with your account.
+  Agent Usage settings lets that agent's own CLI (Claude Code, Codex, Copilot,
+  Mistral Vibe, Antigravity, Devin) contact its service with your account.
+  omp's recorded limits are read by default where `omp` is installed. That
+  contacts no service, only your omp login server if you have one. Its separate
+  online check contacts every service omp has a login for.
 - **Git panel** — the CI failure-review features shell out to the `gh` CLI
   (`glab` for a GitLab remote) with *your* credentials, only when you use them.
 - **Issues** — reads the focused repository's issues through `gh` while the panel
   is on screen, every five minutes and when the project or branch changes. Writes
-  only what you change in an issue's card. Switch: Settings → Features.
+  only what you change in an issue's card. Starting an agent on an issue gives
+  it that issue's text. Switch: Settings → Features.
+- **Commit messages** — the Git panel's writer (Claude Code, Codex or Copilot)
+  gets your diff only when you ask for a message. Opening its picker asks the
+  installed programs which models they offer.
 - **Database Explorer** — connects to the databases you add or that Docker shows for
   the space's folders. Building its helper with `go` downloads the drivers.
 - **Media playback** — YouTube/Spotify traffic is inherent to playing
