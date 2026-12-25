@@ -5,6 +5,7 @@ import * as apps from "./apps.js";
 import { segmented } from "./settings-ui.js";
 import { GLYPHS, glyphsOn } from "./agent-glyph.js";
 import UsageSettings from "./settings.js";
+import { supportsMistral } from "./usage-agents.js";
 import { button, caption, card, heading, icon, input, row, toggle } from "./ui.js";
 import { MF_VERSION } from "./version.js";
 
@@ -43,7 +44,7 @@ export default class PowerToolsSettings extends View {
     this.usage = new UsageSettings();
     this.usage.init(this.section === "usage" ? p : {}, cx, this.handle);
     this.findMediaDeps(cx);
-    this.usage.helpers = { claude: false, pi: false, simple: false, forecast: false };
+    this.usage.helpers = { claude: false, pi: false, simple: false, forecast: false, mistral: false };
     this.doc = apps.readApps(null);
     if (!checking()) {
       this.load(cx);
@@ -259,16 +260,17 @@ export default class PowerToolsSettings extends View {
   findUsage(cx) {
     const present = (file, mod = "mainframe-agent-usage") => readTextFile(`${appHome()}/mods/${mod}/${file}`).then(text => text != null, () => false);
     cx.spawn(async cx => {
-      const [installed, claude, pi, spotify, stats, spaces, simple, forecast, list, database, issues] = await Promise.all([
+      const [installed, claude, pi, spotify, stats, spaces, simple, forecast, list, database, issues, mistral] = await Promise.all([
         present("mod.json"), present("claude-statusline.mjs"), present("pi-quotas.js"),
         present("mod.json", "mainframe-now-playing"), present("mod.json", "mainframe-machine-stats"), present("mod.json", "mainframe-spaces-sidebar"), present("compact.js"),
         present("forecast-schedule.js"), present("mod.json", "mainframe-mark-agents-unread"),
         present("mod.json", "mainframe-database-explorer"), present("mod.json", "mainframe-issues"),
+        supportsMistral(readTextFile, `${appHome()}/mods/mainframe-agent-usage`),
       ]);
       // Agent tasks are drawn by the agents list, or by the spaces sidebar under its spaces.
       this.available = { agent_usage: installed, now_playing: spotify, machine_stats: stats, container_discovery: spaces, space_git: spaces, agent_tasks: list || spaces, database_explorer: database, issues };
       this.hasUsage = installed;
-      this.usage.helpers = { claude, pi, simple, forecast };
+      this.usage.helpers = { claude, pi, simple, forecast, mistral };
       if (!installed && this.section === "usage") this.section = "apps";
       cx.notify();
     });

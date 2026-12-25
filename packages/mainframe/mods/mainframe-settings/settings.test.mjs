@@ -1,4 +1,5 @@
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import * as apps from "./apps.js";
 import * as registry from "./usage-agents.js";
@@ -52,6 +53,7 @@ test("Agent Usage renders inside the existing dialog with the saved preferences 
   assert.ok(paths.includes("/demo/mods/mainframe-agent-usage/mod.json"));
   assert.equal(mod.usage.helpers.simple, false);
   assert.equal(mod.usage.helpers.forecast, false);
+  assert.equal(mod.usage.helpers.mistral, false);
   assert.ok(paths.includes("/demo/mods/mainframe-agent-usage/forecast-schedule.js"));
   assert.ok(paths.includes("/demo/mods/mainframe-agent-usage/compact.js"));
   mod.render();
@@ -64,8 +66,24 @@ test("Agent Usage renders inside the existing dialog with the saved preferences 
   assert.equal(JSON.stringify(state), initial);
 });
 
+test("Settings checks the installed registry even when an old installation has a Vibe icon", async () => {
+  const registryPath = "/demo/mods/mainframe-agent-usage/usage-agents.js";
+  let text = "";
+  const mod = view(new URL("./main.js", import.meta.url), { ...registry, appHome: () => "/demo", MF_VERSION: "0.0.0-test",
+    readTextFile: async path => path === registryPath ? text : "installed", exec: async () => ({ code: 0, stdout: "", stderr: "" }) });
+  const { cx, settle } = events();
+  mod.usage = {};
+  mod.findUsage(cx);
+  await settle();
+  assert.equal(mod.usage.helpers.mistral, false);
+  text = readFileSync(new URL("./usage-agents.js", import.meta.url), "utf8");
+  mod.findUsage(cx);
+  await settle();
+  assert.equal(mod.usage.helpers.mistral, true);
+});
+
 test("Settings without Agent Usage falls back to External Apps on an old section link", async () => {
-  const mod = view(new URL("./main.js", import.meta.url), { appHome: () => "/demo", readTextFile: async () => null, exec: async () => ({ code: 0, stdout: "", stderr: "" }), MF_VERSION: "0.0.0-test" });
+  const mod = view(new URL("./main.js", import.meta.url), { ...registry, appHome: () => "/demo", readTextFile: async () => null, exec: async () => ({ code: 0, stdout: "", stderr: "" }), MF_VERSION: "0.0.0-test" });
   const { cx, settle } = events();
   mod.section = "usage";
   mod.usage = {};
