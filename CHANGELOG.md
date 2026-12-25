@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.8.0
+
+- Issues: one line per issue with its open pull requests, a right-click menu, and an agent started on an issue in a new tab or worktree
+- Agent Usage: Mistral Vibe, omp's recorded limits, Claude's weekly Fable limit (online check, off by default), and separate limits and history for each Claude account
+- Git panel: the commit message picker lists the models each installed program offers now; writers run without tools
+- Sidebar: a helper working in another space is listed there; unread marks survive a terminal restore
+- Machine stats: every NVIDIA GPU has its own line, and a suspended GPU is left asleep
+- Files: git marks stay when an open folder is deleted
+- Fixed: Open Features in the Issues panel opens Mainframe Settings
+
 ## v0.7.0
 
 - Motion: focus slides between panes, digits roll, changed names settle out of noise, and pane plates warm with the burn rate
