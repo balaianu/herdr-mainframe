@@ -1363,7 +1363,7 @@ export default class Issues extends View {
       .when(!bare, el => el.rounded(2).bg(t.background).border_1().border_color(t.border))
       .child("Issues is turned off.")
       .child(h_flex().child(this.chip("issues-settings", "Open Features", t.accent, t,
-        { strong: true, click: () => openOverlay({ mod: "powertools-settings", kind: "dialog", width: 880, props: { section: "features" } }) })));
+        { strong: true, click: () => openOverlay({ mod: "mainframe-settings", kind: "dialog", width: 880, props: { section: "features" } }) })));
     const issues = this.issues;
     // Area only for a repository whose open issues have areas; its view falls back to the starting one.
     const views = VIEWS.filter(v => v.id !== "area" || issues.some(i => i.areas.length));
