@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.1
+
+- Tabs: a new tab opens at the end of the row; to open it beside the current tab as before, switch off "New tabs open last" in Mainframe Settings, Tab Bar
+
 ## v0.8.0
 
 - Issues: one line per issue with its open pull requests, a right-click menu, and an agent started on an issue in a new tab or worktree
