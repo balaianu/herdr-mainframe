@@ -18,6 +18,7 @@ const savedExtensions = () => {
 const DIR = "mainframe-quick-actions.scriptDir", TIMEOUT = "mainframe-quick-actions.timeoutMin";
 // Whether tabs-names labels its Editor, Files, Search and Git buttons: off unless true.
 const TOOLBAR_LABELS = "mainframe-tabs-names.toolbarLabels";
+const NEW_TAB_LAST = "mainframe-tabs-names.newTabLast";
 const DEFAULT_DIR = "~/.config/herdr-app/data/quick-actions/scripts";
 const FEATURES = "powertools.features";
 const featurePrefs = () => shared(FEATURES) ?? layoutOptions();
@@ -351,10 +352,13 @@ export default class PowerToolsSettings extends View {
         .child(caption(t, "The player (cmd-shift-m) installs nothing itself. Missing pieces degrade it softly: no mpv, no playback at all; no yt-dlp, local files only; no mpv-mpris, the player is missing from Now Playing; no spotify_player, Spotify links play through YouTube matching.")));
   }
 
-  // The tab bar's toolbar: names beside its buttons, or icons only (tabs-names reads the key on its next draw).
+  // Where a new tab goes, and the toolbar: names beside its buttons, or icons only (tabs-names reads both keys on its next draw).
   tabBar(t) {
-    const on = shared(TOOLBAR_LABELS) === true;
-    return v_flex().w_full().child(card(t, [row(t, "Toolbar labels",
+    const on = shared(TOOLBAR_LABELS) === true, last = shared(NEW_TAB_LAST) !== false;
+    return v_flex().w_full().child(card(t, [row(t, "New tabs open last",
+      "A tab you open goes to the end of the row. Off, it opens beside the current tab. Tabs from Quick Actions always go last.",
+      toggle(t, "new-tab-last", last ? "Open new tabs beside the current one" : "Open new tabs last", last, () => setShared(NEW_TAB_LAST, !last))),
+    row(t, "Toolbar labels",
       "Names beside the Editor, Files, Search and Git buttons. Off, they are icons, each named in its tooltip. A window too narrow for the names shows the icons, and one too narrow for the icons hides the buttons.",
       toggle(t, "toolbar-labels", on ? "Show the toolbar as icons" : "Show the toolbar's labels", on, () => setShared(TOOLBAR_LABELS, !on)))]));
   }

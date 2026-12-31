@@ -10,6 +10,8 @@ import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, railWidth, sidebarM
 import * as alias from "./alias.js";
 // names: panel buttons in toolbar order.
 import { panelTools } from "./panels.js";
+// names: where a new tab goes.
+import { openedTab, tabsBySpace } from "./new-tab.js";
 
 
 // Same as the agents mod: drops a status glyph, keeps a leading bracket or quote.
@@ -61,6 +63,7 @@ function savedPanels() {
 const EDITOR_WIDTH = 71;
 const TOOL_ICON_WIDTH = 28;
 const TOOLBAR_LABELS = "mainframe-tabs-names.toolbarLabels";
+const NEW_TAB_LAST = "mainframe-tabs-names.newTabLast";
 const EDITOR_GAP = 4;
 // names: how far (px at zoom 1) the pointer moves with a tab held before it is a drag, so a plain
 // click draws nothing new; and how a dragged tab and the place it would land look.
@@ -195,6 +198,14 @@ export default class Tabs extends View {
     if (shownPanel(panel, body) === id) this.choosePanel(space, null, cx);
     else if (button.open) run(button.open);
     else this.choosePanel(space, id, cx);
+  }
+
+  // names: a tab the person opens goes to the end of the row, unless the setting leaves it where Herdr put it.
+  // The shortcuts, the + menu and other mods all open tabs, so the row looks for the new one instead of the action.
+  placeNewTab() {
+    const all = spaces(), id = openedTab(this.known, all);
+    this.known = tabsBySpace(all);
+    if (id && !checking() && shared(NEW_TAB_LAST) !== false) run("tab.move", { id, index: 9999 });
   }
 
   savePanel(space, value) {
@@ -401,6 +412,7 @@ export default class Tabs extends View {
   render(cx) {
     const t = theme();
     if (this.menu) return this.renderMenu(t);
+    this.placeNewTab();
     const space = spaces().find(p => p.active);
     const shown = space?.tabs ?? [];
     const hidden = shared("names.hidden") === true; // names:
